@@ -21,6 +21,7 @@ export async function GET(request: Request) {
         color: map.color,
         bonusMusic: map.bonusMusic ? { id: map.bonusMusic.id, str: map.bonusMusic.str } : undefined,
         infoImageUrl: map.infoImageUrl,
+        imageUrl: map.imageUrl,
       }));
       return ok({ region, count: lite.length, maps: lite }, { region });
     }

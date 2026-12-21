@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Gift, Music2 } from "lucide-react";
+import { Gift, Map as MapIcon, Music2 } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { TagBadge } from "@/components/badges";
@@ -62,21 +62,26 @@ export function MapDetailView({ map, musicTitles, region, onOpenMusic }: MapDeta
     <div className="space-y-4">
       <div className="rounded-xl border border-border p-4 sm:p-5">
         <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-          <div className="relative flex min-h-48 items-center justify-center overflow-hidden rounded-xl border border-border bg-neutral-50">
+          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-border bg-neutral-50 p-6">
             <span
               className="absolute top-3 left-3 size-3 rounded-full border border-white"
               style={{ backgroundColor: accent }}
               title={map.color?.name ?? map.color?.str}
             />
-            {map.infoImageUrl ? (
-              <CatalogImage
-                src={map.infoImageUrl}
-                alt={map.name ?? `地图 ${map.id}`}
-                loading="eager"
-                sizes="(max-width: 1024px) 100vw, 640px"
-              />
+            {map.imageUrl ? (
+              <div className="size-40 max-w-full">
+                <CatalogImage
+                  src={map.imageUrl}
+                  alt={map.name ?? `地图 ${map.id}`}
+                  loading="eager"
+                  sizes="160px"
+                />
+              </div>
             ) : (
-              <span className="text-sm text-muted-foreground">暂无区域图片</span>
+              <div className="flex flex-col items-center gap-2 text-neutral-400">
+                <MapIcon className="size-10" aria-hidden />
+                <span className="text-xs">暂无地图图片</span>
+              </div>
             )}
           </div>
 

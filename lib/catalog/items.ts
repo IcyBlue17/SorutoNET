@@ -16,6 +16,10 @@ import { getSongTitles } from "./music";
 export interface MapDetail extends MapEntry {
   infoImageUrl: string | null;
   imageUrls: Record<string, string>;
+  islandIconUrl: string | null;
+  islandImageUrl: string | null;
+  /** Island artwork used for display (icon, then sprite); null when the map has no island art. */
+  imageUrl: string | null;
 }
 
 export type MapSummary = Pick<
@@ -30,6 +34,7 @@ export type MapSummary = Pick<
   | "color"
   | "bonusMusic"
   | "infoImageUrl"
+  | "imageUrl"
 >;
 
 function normalizeMap(entry: MapEntry): MapDetail {
@@ -40,10 +45,16 @@ function normalizeMap(entry: MapEntry): MapDetail {
       if (url) imageUrls[name] = url;
     }
   }
+  const islandIconUrl =
+    imageUrls["UI_IslandIcon.png"] ?? imageUrls["UI_IslandIcon.webp"] ?? null;
+  const islandImageUrl = imageUrls["UI_Island.png"] ?? imageUrls["UI_Island.webp"] ?? null;
   return {
     ...entry,
     infoImageUrl: mediaUrl(entry.infoImage),
     imageUrls,
+    islandIconUrl,
+    islandImageUrl,
+    imageUrl: islandIconUrl ?? islandImageUrl,
   };
 }
 

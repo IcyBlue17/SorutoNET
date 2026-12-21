@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Map as MapIcon, Search } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { MapDetailModal } from "@/components/map-detail-modal";
@@ -95,16 +95,18 @@ export function MapsPanel({ region }: { region: RegionId }) {
                 className="group block h-full w-full text-left"
               >
                 <div className="h-full overflow-hidden rounded-2xl border border-neutral-200/80 bg-white shadow-[0_1px_4px_rgba(0,0,0,0.04)] transition hover:border-neutral-400">
-                  <div className="relative h-32 overflow-hidden border-b border-border bg-neutral-50">
-                    {map.infoImageUrl ? (
-                      <CatalogImage
-                        src={map.infoImageUrl}
-                        alt={map.name ?? `地图 ${map.id}`}
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                      />
+                  <div className="relative flex h-32 items-center justify-center overflow-hidden border-b border-border bg-neutral-50 p-4">
+                    {map.imageUrl ? (
+                      <div className="size-24">
+                        <CatalogImage
+                          src={map.imageUrl}
+                          alt={map.name ?? `地图 ${map.id}`}
+                          sizes="96px"
+                        />
+                      </div>
                     ) : (
-                      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                        #{map.id}
+                      <div className="flex size-24 items-center justify-center rounded-xl bg-neutral-200/70 text-neutral-400">
+                        <MapIcon className="size-8" aria-hidden />
                       </div>
                     )}
                     <span
