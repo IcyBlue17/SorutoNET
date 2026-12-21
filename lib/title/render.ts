@@ -28,8 +28,8 @@ const MASK_TOP = 111.73125076293945;
 const MASK_WIDTH = 255;
 const MASK_HEIGHT = 33;
 
-/** `UI_TitleBlock` centre (also the TMP label's vertical centre). */
-const TITLE_CENTER_Y = 129.23125076293945;
+/** `UI_TitleBlock` centre after CustomTextScroll.ResetPosition() zeroes its anchoredPosition. */
+const TITLE_CENTER_Y = 128.23125076293945;
 
 // TMP_Title01 (`m_margin`, left/top/right/bottom) serialized on both card prefabs.
 const TITLE_MARGIN_LEFT = 2.3692626953125;

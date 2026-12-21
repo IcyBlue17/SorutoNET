@@ -141,7 +141,7 @@ const endpoints = [
 
 const CARD_BADGE_BASE = "https://maimaidx.app/api/card";
 const CARD_BADGE_EXAMPLE =
-  `${CARD_BADGE_BASE}?name=Player&rating=15500&icon=1&plate=1&frame=0&title=1&class=25&dan=10&region=sdgb`;
+  `${CARD_BADGE_BASE}?name=Player&rating=15500&icon=1&plate=1&frame=0&title=1&class=25&dan=10&region=sdgb&style=1`;
 const CARD_BADGE_MARKDOWN = `![舞萌DX 名片](${CARD_BADGE_EXAMPLE})`;
 
 const CARD_BADGE_PARAMS: ReadonlyArray<[string, string]> = [
