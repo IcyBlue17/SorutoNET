@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { CollectionModal } from "@/components/collection-modal";
 import { DetailModal } from "@/components/detail-modal";
 import { MapDetailView } from "@/components/map-detail-view";
 import { ModalLoading } from "@/components/modal-loading";
@@ -21,6 +22,7 @@ export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) 
     `/api/v1/items/maps/${mapId}?region=${region}`,
   );
   const [musicId, setMusicId] = useState<number | null>(null);
+  const [collectionRef, setCollectionRef] = useState<{ kind: string; id: number } | null>(null);
 
   return (
     <>
@@ -36,6 +38,7 @@ export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) 
             musicTitles={data.musicTitles}
             region={region}
             onOpenMusic={setMusicId}
+            onOpenCollection={(kind, id) => setCollectionRef({ kind, id })}
           />
         ) : error ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{error}</p>
@@ -45,6 +48,14 @@ export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) 
       </DetailModal>
       {musicId !== null ? (
         <SongModal region={region} songId={musicId} onClose={() => setMusicId(null)} />
+      ) : null}
+      {collectionRef ? (
+        <CollectionModal
+          region={region}
+          kind={collectionRef.kind}
+          id={collectionRef.id}
+          onClose={() => setCollectionRef(null)}
+        />
       ) : null}
     </>
   );
