@@ -15,34 +15,39 @@ import { prefersReducedMotion } from "@/lib/client/gsap";
 import {
   musicApiPath,
   musicFiltersFromSearchParams,
+  musicPageFromSearchParams,
   type MusicFilterValues,
-} from "@/lib/client/music-query";
+} from "@/lib/music-query";
 import { useRegion } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
 import { buildApiPath, otherRegion, replaceUrlParams, withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { MusicFacets, MusicListResult } from "@/lib/catalog/music";
+import type { CatalogInitial } from "@/lib/query";
 import type { SongDetail } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
-export function MusicBrowser() {
+export function MusicBrowser({
+  initialFacets,
+  initialResult,
+}: {
+  initialFacets?: CatalogInitial<MusicFacets>;
+  initialResult?: CatalogInitial<MusicListResult>;
+}) {
   const searchParams = useSearchParams();
   const region = useRegion();
 
   const [filters, setFilters] = useState<MusicFilterValues>(() =>
     musicFiltersFromSearchParams(searchParams),
   );
-  const [page, setPage] = useState(() => {
-    const parsed = Number.parseInt(searchParams.get("page") ?? "1", 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
-  });
+  const [page, setPage] = useState(() => musicPageFromSearchParams(searchParams));
   const [selected, setSelected] = useState<SongDetail | null>(null);
 
   const facetsPath = buildApiPath("/api/v1/music/facets", { region });
-  const { data: facets } = useCatalog<MusicFacets>(facetsPath);
+  const { data: facets } = useCatalog<MusicFacets>(facetsPath, initialFacets);
 
   const apiPath = musicApiPath(region, filters, page);
-  const { data: result, loading, error } = useCatalog<MusicListResult>(apiPath);
+  const { data: result, loading, error } = useCatalog<MusicListResult>(apiPath, initialResult);
 
   // Warm the same query for the other server for instant region switching.
   useEffect(() => {

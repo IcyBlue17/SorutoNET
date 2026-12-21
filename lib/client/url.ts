@@ -1,17 +1,6 @@
 "use client";
 
-export function buildApiPath(
-  path: string,
-  params: Record<string, string | number | boolean | undefined | null>,
-): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === false || value === "") continue;
-    search.set(key, String(value));
-  }
-  const text = search.toString();
-  return text ? `${path}?${text}` : path;
-}
+export { buildApiPath } from "@/lib/query";
 
 export function replaceUrlParams(
   patch: Record<string, string | number | boolean | undefined | null>,

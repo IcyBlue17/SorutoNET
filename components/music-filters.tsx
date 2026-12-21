@@ -9,7 +9,7 @@ import type { MusicFacets } from "@/lib/catalog/music";
 import {
   DEFAULT_MUSIC_FILTERS,
   type MusicFilterValues,
-} from "@/lib/client/music-query";
+} from "@/lib/music-query";
 
 const selectClass =
   "h-9 w-full rounded-xl border border-border bg-white px-3 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";

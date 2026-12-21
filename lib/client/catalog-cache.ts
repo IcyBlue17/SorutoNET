@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
+import type { CatalogInitial } from "@/lib/query";
+
 type CatalogEntry = {
   status: "loading" | "success" | "error";
   data?: unknown;
@@ -104,7 +106,21 @@ export function prefetchCatalog(path: string): void {
   void loadCatalog(path).catch(() => {});
 }
 
-export function useCatalog<T>(path: string | null): {
+export function seedCatalog<T>(path: string, data: T): void {
+  if (entries.get(path)?.status === "success") return;
+  entries.set(path, {
+    status: "success",
+    data,
+    updatedAt: Date.now(),
+    ttl: DEFAULT_TTL,
+  });
+  emit();
+}
+
+export function useCatalog<T>(
+  path: string | null,
+  initial?: CatalogInitial<T>,
+): {
   data: T | undefined;
   loading: boolean;
   error: string | null;
@@ -117,12 +133,21 @@ export function useCatalog<T>(path: string | null): {
 
   useEffect(() => {
     if (!path) return;
+    if (initial && initial.path === path) {
+      if (entries.get(path)?.status !== "success") {
+        seedCatalog(path, initial.data);
+      }
+      return;
+    }
     void loadCatalog(path).catch(() => {});
-  }, [path]);
+  }, [path, initial]);
+
+  const initialData = initial && initial.path === path ? initial.data : undefined;
+  const data = entry?.status === "success" ? (entry.data as T) : initialData;
 
   return {
-    data: entry?.status === "success" ? (entry.data as T) : undefined,
-    loading: Boolean(path) && (!entry || entry.status === "loading"),
+    data,
+    loading: Boolean(path) && data === undefined && (!entry || entry.status === "loading"),
     error: entry?.status === "error" ? (entry.error ?? "加载失败") : null,
   };
 }

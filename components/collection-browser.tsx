@@ -15,11 +15,17 @@ import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
 import { getGsap, prefersReducedMotion } from "@/lib/client/gsap";
 import { useRegion } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
-import { buildApiPath, otherRegion, replaceUrlParams, withRegionParam } from "@/lib/client/url";
-import { COLLECTION_KINDS, isCollectionKind } from "@/lib/catalog/kinds";
+import { otherRegion, replaceUrlParams, withRegionParam } from "@/lib/client/url";
+import { COLLECTION_KINDS } from "@/lib/catalog/kinds";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { CollectionListResult } from "@/lib/catalog/collections";
 import type { CollectionEntry } from "@/lib/catalog/types";
+import {
+  collectionApiPath,
+  collectionQueryStateFromSearchParams,
+  type CollectionQueryState,
+} from "@/lib/collection-query";
+import type { CatalogInitial } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 const CATEGORY_TABS = [
@@ -35,47 +41,25 @@ const CATEGORY_TABS = [
 const selectClass =
   "h-8 rounded-full border border-border bg-white px-3 text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
 
-interface CollectionQueryState {
-  kind: string;
-  q: string;
-  genre: string;
-  sort: string;
-  page: number;
-}
-
-function collectionApiPath(region: string, state: CollectionQueryState): string {
-  return buildApiPath("/api/v1/collections", {
-    region,
-    kind: state.kind,
-    q: state.q || undefined,
-    genre: state.kind === "all" ? undefined : state.genre || undefined,
-    sort: state.sort === "default" ? undefined : state.sort,
-    page: state.page > 1 ? state.page : undefined,
-    pageSize: 48,
-  });
-}
-
-export function CollectionBrowser() {
+export function CollectionBrowser({
+  initialData,
+}: {
+  initialData?: CatalogInitial<CollectionListResult>;
+}) {
   const searchParams = useSearchParams();
   const region = useRegion();
 
-  const initialKindParam = searchParams.get("kind");
-  const initialKind =
-    initialKindParam && isCollectionKind(initialKindParam) ? initialKindParam : "all";
-
-  const [kind, setKind] = useState(initialKind);
-  const [q, setQ] = useState(searchParams.get("q") ?? "");
-  const [genre, setGenre] = useState(searchParams.get("genre") ?? "");
-  const [sort, setSort] = useState(searchParams.get("sort") ?? "default");
-  const [page, setPage] = useState(() => {
-    const parsed = Number.parseInt(searchParams.get("page") ?? "1", 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
-  });
+  const [initialState] = useState(() => collectionQueryStateFromSearchParams(searchParams));
+  const [kind, setKind] = useState(initialState.kind);
+  const [q, setQ] = useState(initialState.q);
+  const [genre, setGenre] = useState(initialState.genre);
+  const [sort, setSort] = useState(initialState.sort);
+  const [page, setPage] = useState(initialState.page);
   const [selected, setSelected] = useState<CollectionEntry | null>(null);
 
   const state: CollectionQueryState = { kind, q, genre, sort, page };
   const apiPath = collectionApiPath(region, state);
-  const { data: result, loading, error } = useCatalog<CollectionListResult>(apiPath);
+  const { data: result, loading, error } = useCatalog<CollectionListResult>(apiPath, initialData);
 
   // Preload the same view for the other server in the background (instant region switch).
   useEffect(() => {
