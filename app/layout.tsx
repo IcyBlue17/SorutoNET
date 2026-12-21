@@ -28,6 +28,14 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const deployEnv =
+    process.env.VERCEL_ENV === "production"
+      ? "PROD"
+      : process.env.VERCEL_ENV === "preview"
+        ? "PREVIEW"
+        : "DEV";
+  const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7) || "local";
+
   return (
     <html
       lang="zh-CN"
@@ -39,6 +47,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SiteHeader />
           </Suspense>
           <main className="flex-1">{children}</main>
+          <footer className="border-t border-border/60 py-4 text-center font-mono text-[11px] text-muted-foreground">
+            {deployEnv} / {commit}
+          </footer>
           <Toaster position="bottom-right" />
           <Analytics />
           <SpeedInsights />
