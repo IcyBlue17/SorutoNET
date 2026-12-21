@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 
+import sharp from "sharp";
+
 import type { RegionId, TitleRarity } from "@/lib/catalog/types";
 
 /**
- * Pixel-exact title renderer.
+ * Title renderer.
  *
  * The game draws card titles with a 276×36 `UI_CMN_Shougou_*` ribbon sprite and a
  * TextMeshPro SDF label (MorisawaUDShinGoGB2022-SC-R SDF with SEGA_MaruGothicDB SDF
@@ -13,10 +15,20 @@ import type { RegionId, TitleRarity } from "@/lib/catalog/types";
  * game's prefab geometry, TMP text layout and the `TextMeshPro/Distance Field`
  * shader (`SDF_UpperMonitorTitle` material) using the raw atlas alpha bytes and
  * glyph tables extracted from `sharedassets0.assets`.
+ *
+ * Both labels are rasterized at `RASTER_SCALE`× the logical pixel density: layout,
+ * mask and UV math stay in logical pixels while sampling and buffers use physical
+ * pixels, so glyph edges get sub-pixel SDF transitions.
  */
 
 export const TITLE_WIDTH = 276;
 export const TITLE_HEIGHT = 36;
+
+/** Physical pixels rendered per logical pixel for both title and name labels. */
+const RASTER_SCALE = 3;
+
+const TITLE_PIXEL_WIDTH = TITLE_WIDTH * RASTER_SCALE;
+const TITLE_PIXEL_HEIGHT = TITLE_HEIGHT * RASTER_SCALE;
 
 /** `IMG_Title` RectTransform. */
 const RIBBON_X = 138;
@@ -36,8 +48,9 @@ const TITLE_MARGIN_LEFT = 2.3692626953125;
 const TITLE_MARGIN_RIGHT = 7.700164794921875;
 
 const TITLE_FONT_SIZE = 14;
-const TITLE_FACE_DILATE = 0.40799999237060547;
-const TITLE_OUTLINE_WIDTH = 0.4269999861717224;
+// Slightly thicken the white strokes while keeping the outer edge.
+const TITLE_FACE_DILATE = 0.45;
+const TITLE_OUTLINE_WIDTH = 0.385;
 const TITLE_OUTLINE_SOFTNESS = 0;
 const TITLE_GRADIENT_SCALE = 6;
 const TITLE_SCALE_RATIO_A = 0.8149958848953247;
@@ -99,12 +112,6 @@ interface LoadedFont {
   atlas: Uint8Array;
 }
 
-interface LoadedRibbon {
-  width: number;
-  height: number;
-  rgba: Uint8Array;
-}
-
 interface GlyphRun {
   font: LoadedFont;
   scale: number;
@@ -123,7 +130,7 @@ interface GlyphRun {
 
 interface GlobalTitleCache {
   fonts?: Map<FontKey, LoadedFont>;
-  ribbons?: Map<TitleRarity, LoadedRibbon>;
+  ribbonPixels?: Map<TitleRarity, Promise<Buffer>>;
 }
 
 const globalCache = globalThis as unknown as { __sorutoTitleRenderer?: GlobalTitleCache };
@@ -134,7 +141,7 @@ function assetPath(...parts: string[]): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Minimal PNG codec (no external image dependencies on the serverless runtime) */
+/* Decode grayscale SDF atlases and encode the rendered RGBA labels.            */
 /* -------------------------------------------------------------------------- */
 
 const CRC_TABLE = (() => {
@@ -283,26 +290,18 @@ function loadFont(key: FontKey): LoadedFont {
   return loaded;
 }
 
-function loadRibbon(rarity: TitleRarity): LoadedRibbon {
-  cache.ribbons ??= new Map();
-  const existing = cache.ribbons.get(rarity);
-  if (existing) return existing;
-
-  const png = decodePng(readFileSync(assetPath("title", RIBBON_FILES[rarity])));
-  if (
-    png.width !== TITLE_WIDTH ||
-    png.height !== TITLE_HEIGHT ||
-    png.channels !== 4
-  ) {
-    throw new Error(`Invalid title ribbon ${rarity}`);
+function loadRibbon(rarity: TitleRarity): Promise<Buffer> {
+  cache.ribbonPixels ??= new Map();
+  let pending = cache.ribbonPixels.get(rarity);
+  if (!pending) {
+    pending = sharp(assetPath("title", RIBBON_FILES[rarity]))
+      .resize(TITLE_PIXEL_WIDTH, TITLE_PIXEL_HEIGHT, { kernel: sharp.kernel.linear })
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+    cache.ribbonPixels.set(rarity, pending);
   }
-  const loaded: LoadedRibbon = {
-    width: png.width,
-    height: png.height,
-    rgba: png.pixels,
-  };
-  cache.ribbons.set(rarity, loaded);
-  return loaded;
+  return pending;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -516,23 +515,26 @@ function clampByte(value: number): number {
 
 function renderTitleRgba(
   text: string,
-  rarity: TitleRarity,
+  ribbonPixels: Buffer,
   region: RegionId,
   options: TitleRenderOptions = {},
 ): Uint8Array {
-  const ribbon = loadRibbon(rarity);
   const fonts = resolveTitleFonts(region);
   const layout = layoutTitle(text, fonts);
 
   // Work in premultiplied RGBA so TMP's `Blend One OneMinusSrcAlpha` and the UI
   // sprite's `Blend SrcAlpha OneMinusSrcAlpha` can be composited in the right order.
-  const fb = new Float32Array(TITLE_WIDTH * TITLE_HEIGHT * 4);
-  for (let i = 0; i < TITLE_WIDTH * TITLE_HEIGHT; i++) {
-    const a = ribbon.rgba[i * 4 + 3] / 255;
-    fb[i * 4] = (ribbon.rgba[i * 4] / 255) * a;
-    fb[i * 4 + 1] = (ribbon.rgba[i * 4 + 1] / 255) * a;
-    fb[i * 4 + 2] = (ribbon.rgba[i * 4 + 2] / 255) * a;
-    fb[i * 4 + 3] = a;
+  const outW = TITLE_PIXEL_WIDTH;
+  const outH = TITLE_PIXEL_HEIGHT;
+  const fb = new Float32Array(outW * outH * 4);
+  // Premultiply the upscaled ribbon into the framebuffer.
+  for (let i = 0; i < outW * outH; i++) {
+    const o = i * 4;
+    const a = ribbonPixels[o + 3] / 255;
+    fb[o] = (ribbonPixels[o] / 255) * a;
+    fb[o + 1] = (ribbonPixels[o + 1] / 255) * a;
+    fb[o + 2] = (ribbonPixels[o + 2] / 255) * a;
+    fb[o + 3] = a;
   }
 
   const maskLeft = MASK_LEFT - RIBBON_X;
@@ -578,22 +580,24 @@ function renderTitleRgba(
     // channel; on the 1080-wide reference canvas lossyScale is 1.
     // `pixelSize = clipW / |UNITY_MATRIX_P2x2 * _ScreenParams| = (0.5, 0.5)`
     // for the full-screen UI canvas, so `rsqrt(length(pixelSize)) = sqrt(2)`.
-    const sdfScale = scale * TITLE_GRADIENT_SCALE * SQRT_2;
+    // The SDF transition is one physical pixel wide, so the scale grows with
+    // the raster density.
+    const sdfScale = scale * TITLE_GRADIENT_SCALE * SQRT_2 * RASTER_SCALE;
     const p = tmpParams(sdfScale);
 
-    const xStart = Math.max(0, Math.floor(quadLeft));
-    const xEnd = Math.min(TITLE_WIDTH, Math.ceil(quadRight));
-    const yStart = Math.max(0, Math.floor(quadTop));
-    const yEnd = Math.min(TITLE_HEIGHT, Math.ceil(quadBottom));
+    const xStart = Math.max(0, Math.floor(quadLeft * RASTER_SCALE));
+    const xEnd = Math.min(outW, Math.ceil(quadRight * RASTER_SCALE));
+    const yStart = Math.max(0, Math.floor(quadTop * RASTER_SCALE));
+    const yEnd = Math.min(outH, Math.ceil(quadBottom * RASTER_SCALE));
 
     for (let py = yStart; py < yEnd; py++) {
-      const centerY = py + 0.5;
+      const centerY = (py + 0.5) / RASTER_SCALE;
       if (centerY < quadTop || centerY >= quadBottom) continue;
       if (centerY < maskTop || centerY >= maskBottom) continue;
       const vFrac = (centerY - quadTop) / quadHeight;
       const v = v1 + (v0 - v1) * vFrac;
       for (let px = xStart; px < xEnd; px++) {
-        const centerX = px + 0.5;
+        const centerX = (px + 0.5) / RASTER_SCALE;
         if (centerX < quadLeft || centerX >= quadRight) continue;
         if (centerX < maskLeft || centerX >= maskRight) continue;
         const uFrac = (centerX - quadLeft) / quadWidth;
@@ -617,7 +621,7 @@ function renderTitleRgba(
         const srcB = blendedB * faceAlpha;
         const srcA = blendedA * faceAlpha;
 
-        const idx = (py * TITLE_WIDTH + px) * 4;
+        const idx = (py * outW + px) * 4;
         const inv = 1 - srcA;
         fb[idx] = srcR + fb[idx] * inv;
         fb[idx + 1] = srcG + fb[idx + 1] * inv;
@@ -628,8 +632,8 @@ function renderTitleRgba(
 
   }
 
-  const out = new Uint8Array(TITLE_WIDTH * TITLE_HEIGHT * 4);
-  for (let i = 0; i < TITLE_WIDTH * TITLE_HEIGHT; i++) {
+  const out = new Uint8Array(outW * outH * 4);
+  for (let i = 0; i < outW * outH; i++) {
     const a = clamp01(fb[i * 4 + 3]);
     if (a > 0) {
       out[i * 4] = clampByte((fb[i * 4] / a) * 255);
@@ -646,14 +650,15 @@ function renderTitleRgba(
   return out;
 }
 
-export function renderTitlePng(
+export async function renderTitlePng(
   text: string,
   rarity: TitleRarity,
   region: RegionId,
   options?: TitleRenderOptions,
-): Buffer {
-  const rgba = renderTitleRgba(text, rarity, region, options);
-  return encodePngRgba(TITLE_WIDTH, TITLE_HEIGHT, rgba);
+): Promise<Buffer> {
+  const ribbonPixels = await loadRibbon(rarity);
+  const rgba = renderTitleRgba(text, ribbonPixels, region, options);
+  return encodePngRgba(TITLE_PIXEL_WIDTH, TITLE_PIXEL_HEIGHT, rgba);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -676,7 +681,8 @@ const NAME_GRADIENT_SCALE = 6;
 
 /**
  * Integer-aligned canvas region rendered to a PNG for the name label. Aligning the raster to the
- * 1080 × 464.06 canvas pixel grid avoids browser resampling of fractional `<image>` placement.
+ * 1080 × 464.06 canvas pixel grid avoids browser resampling of fractional `<image>` placement;
+ * the output PNG is rasterized at `RASTER_SCALE`× this logical box.
  */
 export const NAME_RENDER_BOX = { x: 146, y: 75, width: 180, height: 40 } as const;
 
@@ -787,7 +793,9 @@ function renderNameRgba(name: string, region: RegionId): Uint8Array {
   const fontSize = fitNameFontSize(name, fonts);
   const layout = layoutName(name, fonts, fontSize);
   const { x: imageX, y: imageY, width: imageWidth, height: imageHeight } = NAME_RENDER_BOX;
-  const alphaBuffer = new Float32Array(imageWidth * imageHeight);
+  const outW = imageWidth * RASTER_SCALE;
+  const outH = imageHeight * RASTER_SCALE;
+  const alphaBuffer = new Float32Array(outW * outH);
 
   const baselineY =
     NAME_BOX_Y +
@@ -816,20 +824,22 @@ function renderNameRgba(name: string, region: RegionId): Uint8Array {
 
     // `xScale` in TMP's second UV channel is character scale; the SDF shader multiplies by
     // `_GradientScale` and the full-screen UI canvas contributes sqrt(2) for both axes.
-    const sdfScale = scale * NAME_GRADIENT_SCALE * SQRT_2;
+    // The SDF transition is one physical pixel wide, so the scale grows with the raster
+    // density.
+    const sdfScale = scale * NAME_GRADIENT_SCALE * SQRT_2 * RASTER_SCALE;
 
-    const xStart = Math.max(0, Math.floor(quadLeft));
-    const xEnd = Math.min(imageWidth, Math.ceil(quadRight));
-    const yStart = Math.max(0, Math.floor(quadTop));
-    const yEnd = Math.min(imageHeight, Math.ceil(quadBottom));
+    const xStart = Math.max(0, Math.floor(quadLeft * RASTER_SCALE));
+    const xEnd = Math.min(outW, Math.ceil(quadRight * RASTER_SCALE));
+    const yStart = Math.max(0, Math.floor(quadTop * RASTER_SCALE));
+    const yEnd = Math.min(outH, Math.ceil(quadBottom * RASTER_SCALE));
 
     for (let py = yStart; py < yEnd; py++) {
-      const centerY = py + 0.5;
+      const centerY = (py + 0.5) / RASTER_SCALE;
       if (centerY < quadTop || centerY >= quadBottom) continue;
       const vFrac = (centerY - quadTop) / quadHeight;
       const v = v1 + (v0 - v1) * vFrac;
       for (let px = xStart; px < xEnd; px++) {
-        const centerX = px + 0.5;
+        const centerX = (px + 0.5) / RASTER_SCALE;
         if (centerX < quadLeft || centerX >= quadRight) continue;
         const uFrac = (centerX - quadLeft) / quadWidth;
         const u = u0 + (u1 - u0) * uFrac;
@@ -837,13 +847,13 @@ function renderNameRgba(name: string, region: RegionId): Uint8Array {
         // Plain SDF material: weight, outline and softness are all zero.
         const alpha = clamp01((d - 0.5) * sdfScale + 0.5);
         if (alpha <= 0) continue;
-        const index = py * imageWidth + px;
+        const index = py * outW + px;
         alphaBuffer[index] = alpha + alphaBuffer[index] * (1 - alpha);
       }
     }
   }
 
-  const rgba = new Uint8Array(imageWidth * imageHeight * 4);
+  const rgba = new Uint8Array(outW * outH * 4);
   for (let i = 0; i < alphaBuffer.length; i++) {
     // TMP_Name vertex colour is black; premultiplied RGB stays zero at every coverage.
     rgba[i * 4 + 3] = clampByte(alphaBuffer[i] * 255);
@@ -853,8 +863,8 @@ function renderNameRgba(name: string, region: RegionId): Uint8Array {
 
 export function renderNamePng(name: string, region: RegionId): Buffer {
   return encodePngRgba(
-    NAME_RENDER_BOX.width,
-    NAME_RENDER_BOX.height,
+    NAME_RENDER_BOX.width * RASTER_SCALE,
+    NAME_RENDER_BOX.height * RASTER_SCALE,
     renderNameRgba(name, region),
   );
 }

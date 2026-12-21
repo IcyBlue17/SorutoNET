@@ -466,7 +466,8 @@ async function renderCard(params: URLSearchParams): Promise<string> {
 
   const titleText = title?.name || "新人出道";
   const nameUri = `data:image/png;base64,${renderNamePng(name, region).toString("base64")}`;
-  const titleUri = `data:image/png;base64,${renderTitlePng(titleText, title?.rarity ?? "normal", region).toString("base64")}`;
+  const titlePng = await renderTitlePng(titleText, title?.rarity ?? "normal", region);
+  const titleUri = `data:image/png;base64,${titlePng.toString("base64")}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${Math.round(HEIGHT)}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">
 <title>${escapeXml(rawName)} — DX Rating ${rating}</title>

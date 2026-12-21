@@ -48,7 +48,7 @@ export async function GET(request: Request) {
   const region = parseRegion(params.get("region"));
   try {
     const { name, rarity } = await resolveTitle(region, params);
-    const png = renderTitlePng(name, rarity, region);
+    const png = await renderTitlePng(name, rarity, region);
     return new Response(new Uint8Array(png), {
       headers: {
         "Content-Type": "image/png",
