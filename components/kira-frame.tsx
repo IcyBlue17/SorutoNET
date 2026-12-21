@@ -78,7 +78,7 @@ export function KiraFrameImage({
         url: effect.pattern,
         fallback: kiraFrameFallbackUrl(frameId, "pattern"),
       },
-      ramp: { url: effect.ramp, fallback: KIRA_RAMP_FALLBACK_URL },
+      ramp: { url: KIRA_RAMP_FALLBACK_URL, fallback: effect.ramp },
     };
     const unregister = renderer.register(frameId, canvas, sources, () =>
       setReadyId(frameId),
