@@ -45,7 +45,6 @@ export function MapDetailView({
     (a, b) => (a.distance ?? 0) - (b.distance ?? 0),
   );
   const taskMusics = map.taskMusics ?? [];
-  const suffix = `?region=${region}`;
 
   const musicLabel = (musicId: number, fallback?: string) =>
     musicTitles[musicId] ?? fallback ?? `#${musicId}`;
@@ -68,7 +67,7 @@ export function MapDetailView({
         {label}
       </button>
     ) : (
-      <Link href={`/music/${musicId}${suffix}`} className={className ?? "text-primary hover:underline"}>
+      <Link href={`/music/${musicId}`} className={className ?? "text-primary hover:underline"}>
         {label}
       </Link>
     );
@@ -94,7 +93,7 @@ export function MapDetailView({
         {label}
       </button>
     ) : (
-      <Link href={`/collections/${kind}/${id}${suffix}`} className={refChipClass}>
+      <Link href={`/collections/${kind}/${id}`} className={refChipClass}>
         {label}
       </Link>
     );
@@ -128,7 +127,7 @@ export function MapDetailView({
     }
     if (field === "Gate") {
       return (
-        <Link key={index} href={`/items?tab=kaleidx&region=${region}`} className={refChipClass}>
+        <Link key={index} href="/items/kaleidx" className={refChipClass}>
           {ref.str || `门 #${ref.id}`}
         </Link>
       );

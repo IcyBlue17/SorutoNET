@@ -1,23 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-
 import { getGsap, prefersReducedMotion } from "@/lib/client/gsap";
 import { setRegionClient, useRegion } from "@/lib/client/region-store";
-import { loadStoredRegion } from "@/lib/region-preference";
 import { REGIONS } from "@/lib/catalog/regions";
 import type { RegionId } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
 export function RegionSwitcher() {
   const region = useRegion();
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (url.searchParams.has("region")) return;
-    const stored = loadStoredRegion();
-    if (stored && stored !== region) setRegionClient(stored);
-  }, [region]);
 
   function switchRegion(nextRegion: RegionId, element: HTMLElement) {
     if (nextRegion === region) return;

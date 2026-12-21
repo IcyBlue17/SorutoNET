@@ -15,11 +15,11 @@ import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
 import { getGsap, prefersReducedMotion } from "@/lib/client/gsap";
 import { useRegion } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
-import { otherRegion, replaceUrlParams, withRegionParam } from "@/lib/client/url";
+import { otherRegion, withRegionParam } from "@/lib/client/url";
 import { COLLECTION_KINDS } from "@/lib/catalog/kinds";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { CollectionListResult } from "@/lib/catalog/collections";
-import type { CollectionEntry } from "@/lib/catalog/types";
+import type { CollectionEntry, RegionId } from "@/lib/catalog/types";
 import {
   collectionApiPath,
   collectionQueryStateFromSearchParams,
@@ -42,12 +42,14 @@ const selectClass =
   "h-8 rounded-full border border-border bg-white px-3 text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30";
 
 export function CollectionBrowser({
+  initialRegion,
   initialData,
 }: {
+  initialRegion?: RegionId;
   initialData?: CatalogInitial<CollectionListResult>;
 }) {
   const searchParams = useSearchParams();
-  const region = useRegion();
+  const region = useRegion(initialRegion);
 
   const [initialState] = useState(() => collectionQueryStateFromSearchParams(searchParams));
   const [kind, setKind] = useState(initialState.kind);
@@ -71,17 +73,6 @@ export function CollectionBrowser({
   const gridRef = useRef<HTMLDivElement>(null);
   useReveal(gridRef, result ? `${apiPath}:${result.items.length}` : "empty");
 
-  function syncUrl(next: CollectionQueryState) {
-    replaceUrlParams({
-      region,
-      kind: next.kind === "all" ? undefined : next.kind,
-      q: next.q || undefined,
-      genre: next.kind !== "all" ? next.genre || undefined : undefined,
-      sort: next.sort === "default" ? undefined : next.sort,
-      page: next.page > 1 ? next.page : undefined,
-    });
-  }
-
   function prefetchState(patch: Partial<CollectionQueryState>) {
     prefetchCatalog(collectionApiPath(region, { ...state, ...patch }));
   }
@@ -100,7 +91,6 @@ export function CollectionBrowser({
     setKind(next.kind);
     setGenre("");
     setPage(1);
-    syncUrl(next);
     prefetchCatalog(collectionApiPath(region, next));
   }
 
@@ -108,7 +98,6 @@ export function CollectionBrowser({
     const next = { kind, q: value, genre, sort, page: 1 };
     setQ(value);
     setPage(1);
-    syncUrl(next);
     prefetchCatalog(collectionApiPath(region, next));
   }
 
@@ -116,7 +105,6 @@ export function CollectionBrowser({
     const next = { kind, q, genre: value, sort, page: 1 };
     setGenre(value);
     setPage(1);
-    syncUrl(next);
     prefetchCatalog(collectionApiPath(region, next));
   }
 
@@ -124,14 +112,12 @@ export function CollectionBrowser({
     const next = { kind, q, genre, sort: value, page: 1 };
     setSort(value);
     setPage(1);
-    syncUrl(next);
     prefetchCatalog(collectionApiPath(region, next));
   }
 
   function goToPage(nextPage: number) {
     const next = { kind, q, genre, sort, page: nextPage };
     setPage(nextPage);
-    syncUrl(next);
     prefetchCatalog(collectionApiPath(region, next));
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }

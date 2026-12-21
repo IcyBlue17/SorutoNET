@@ -8,7 +8,7 @@ import {
   queryMusicCatalog,
 } from "@/lib/catalog/music";
 import type { MusicFacets, MusicListResult } from "@/lib/catalog/music";
-import { parseRegion } from "@/lib/catalog/regions";
+import { resolveServerRegion } from "@/lib/catalog/region-server";
 import {
   musicApiPath,
   musicFiltersFromSearchParams,
@@ -44,7 +44,7 @@ async function MusicBrowserLoader({
 }) {
   const sp = await searchParams;
   const params = searchParamsRecordToUrlSearchParams(sp);
-  const region = parseRegion(spText(sp, "region"));
+  const region = await resolveServerRegion(spText(sp, "region"));
   const filters = musicFiltersFromSearchParams(params);
   const page = musicPageFromSearchParams(params);
   const apiPath = musicApiPath(region, filters, page);
@@ -65,6 +65,10 @@ async function MusicBrowserLoader({
   }
 
   return (
-    <MusicBrowser initialFacets={initialFacets} initialResult={initialResult} />
+    <MusicBrowser
+      initialRegion={region}
+      initialFacets={initialFacets}
+      initialResult={initialResult}
+    />
   );
 }

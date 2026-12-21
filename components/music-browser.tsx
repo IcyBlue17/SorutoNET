@@ -20,22 +20,24 @@ import {
 } from "@/lib/music-query";
 import { useRegion } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
-import { buildApiPath, otherRegion, replaceUrlParams, withRegionParam } from "@/lib/client/url";
+import { buildApiPath, otherRegion, withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { MusicFacets, MusicListResult } from "@/lib/catalog/music";
 import type { CatalogInitial } from "@/lib/query";
-import type { SongDetail } from "@/lib/catalog/types";
+import type { RegionId, SongDetail } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
 export function MusicBrowser({
+  initialRegion,
   initialFacets,
   initialResult,
 }: {
+  initialRegion?: RegionId;
   initialFacets?: CatalogInitial<MusicFacets>;
   initialResult?: CatalogInitial<MusicListResult>;
 }) {
   const searchParams = useSearchParams();
-  const region = useRegion();
+  const region = useRegion(initialRegion);
 
   const [filters, setFilters] = useState<MusicFilterValues>(() =>
     musicFiltersFromSearchParams(searchParams),
@@ -64,34 +66,15 @@ export function MusicBrowser({
   const listRef = useRef<HTMLDivElement>(null);
   useReveal(listRef, result ? `${apiPath}:${result.items.length}` : "empty");
 
-  function syncUrl(values: MusicFilterValues, nextPage: number) {
-    replaceUrlParams({
-      region,
-      q: values.q || undefined,
-      type: values.type || undefined,
-      difficulty: values.difficulty || undefined,
-      level: values.level || undefined,
-      version: values.version || undefined,
-      versionScope: values.versionScope === "song" ? "song" : undefined,
-      genre: values.genre || undefined,
-      minConstant: values.minConstant || undefined,
-      maxConstant: values.maxConstant || undefined,
-      sort: values.sort || undefined,
-      page: nextPage > 1 ? nextPage : undefined,
-    });
-  }
-
   function applyFilters(patch: Partial<MusicFilterValues>) {
     const next = { ...filters, ...patch };
     setFilters(next);
     setPage(1);
-    syncUrl(next, 1);
     prefetchCatalog(musicApiPath(region, next, 1));
   }
 
   function goToPage(nextPage: number) {
     setPage(nextPage);
-    syncUrl(filters, nextPage);
     prefetchCatalog(musicApiPath(region, filters, nextPage));
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }

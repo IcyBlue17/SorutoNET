@@ -10,7 +10,7 @@ import { TicketsPanel } from "@/components/items/tickets-panel";
 import { ITEM_TABS, ItemsNav, isItemTab, type ItemTab } from "@/components/items-nav";
 import { prefetchCatalog } from "@/lib/client/catalog-cache";
 import { useRegion } from "@/lib/client/region-store";
-import { otherRegion, replaceUrlParams, withRegionParam } from "@/lib/client/url";
+import { otherRegion, withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
 
 export function itemsApiPath(tab: ItemTab, region: string): string {
@@ -63,14 +63,6 @@ export function ItemsBrowser({ initialTab = "maps" }: ItemsBrowserProps) {
     if (next === tab) return;
     setTab(next);
     prefetchCatalog(itemsApiPath(next, region));
-    replaceUrlParams(
-      {
-        region,
-        tab: next === "maps" ? undefined : next,
-        table: undefined,
-      },
-      "/items",
-    );
   }
 
   return (

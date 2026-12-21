@@ -51,7 +51,6 @@ const NAV_ITEMS = [
 export function SiteHeader() {
   const pathname = usePathname();
   const region = useRegion();
-  const suffix = `?region=${encodeURIComponent(region)}`;
 
   // Idle preload: warm the default data of the main tabs for the current region.
   useEffect(() => {
@@ -75,7 +74,7 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-border bg-white/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:px-6">
         <Link
-          href={`/${suffix}`}
+          href="/"
           onPointerEnter={() => NAV_ITEMS[0].prefetch?.(region)}
           title="SorutoNET"
           aria-label="SorutoNET"
@@ -98,7 +97,7 @@ export function SiteHeader() {
             return (
               <Link
                 key={item.href}
-                href={`${item.href}${suffix}`}
+                href={item.href}
                 onPointerEnter={() => item.prefetch?.(region)}
                 onFocus={() => item.prefetch?.(region)}
                 className={cn(
