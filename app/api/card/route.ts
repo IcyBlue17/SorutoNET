@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import sharp from "sharp";
+
 import { getCollectible } from "@/lib/catalog/collections";
 import { parseRegion } from "@/lib/catalog/regions";
 import { defaultFrameBackgroundUrl } from "@/lib/catalog/upstream";
@@ -116,29 +118,64 @@ function rawAsset(rel: string): Promise<Buffer> {
   return pending;
 }
 
-async function localAsset(rel: string): Promise<string> {
-  let pending = localCache.get(rel);
+type CompressOptions = {
+  quality?: number;
+  maxWidth?: number;
+};
+
+const COMPRESS_MIN_BYTES = 16_000;
+
+async function toDataUri(
+  buffer: Buffer,
+  fallbackMime: string,
+  options?: CompressOptions,
+): Promise<string> {
+  if (buffer.length > COMPRESS_MIN_BYTES) {
+    try {
+      let pipeline = sharp(buffer);
+      if (options?.maxWidth) {
+        pipeline = pipeline.resize({ width: options.maxWidth, withoutEnlargement: true });
+      }
+      const webp = await pipeline.webp({ quality: options?.quality ?? 80, effort: 4 }).toBuffer();
+      if (webp.length < buffer.length) {
+        return `data:image/webp;base64,${webp.toString("base64")}`;
+      }
+    } catch {
+      // fall back to original buffer
+    }
+  }
+  return `data:${fallbackMime};base64,${buffer.toString("base64")}`;
+}
+
+async function localAsset(rel: string, options?: CompressOptions): Promise<string> {
+  const key = options ? `${rel}:${options.maxWidth ?? ""}:${options.quality ?? ""}` : rel;
+  let pending = localCache.get(key);
   if (!pending) {
-    pending = rawAsset(rel).then((buffer) => `data:image/png;base64,${buffer.toString("base64")}`);
-    localCache.set(rel, pending);
+    pending = rawAsset(rel).then((buffer) => toDataUri(buffer, "image/png", options));
+    localCache.set(key, pending);
   }
   return pending;
 }
 
-async function localFile(rel: string): Promise<string> {
-  let pending = localFileCache.get(rel);
+async function localFile(rel: string, options?: CompressOptions): Promise<string> {
+  const key = options ? `${rel}:${options.maxWidth ?? ""}:${options.quality ?? ""}` : rel;
+  let pending = localFileCache.get(key);
   if (!pending) {
-    pending = readFile(path.join(process.cwd(), "public", rel)).then(
-      (buffer) => `data:image/webp;base64,${buffer.toString("base64")}`,
+    pending = readFile(path.join(process.cwd(), "public", rel)).then((buffer) =>
+      toDataUri(buffer, "image/webp", options),
     );
-    localFileCache.set(rel, pending);
+    localFileCache.set(key, pending);
   }
   return pending;
 }
 
-function fetchImageDataUri(url: string | null | undefined): Promise<string | null> {
+function fetchImageDataUri(
+  url: string | null | undefined,
+  options?: CompressOptions,
+): Promise<string | null> {
   if (!url) return Promise.resolve(null);
-  let pending = textCache.get(url);
+  const key = options ? `${url}:${options.maxWidth ?? ""}:${options.quality ?? ""}` : url;
+  let pending = textCache.get(key);
   if (!pending) {
     pending = (async () => {
       try {
@@ -146,12 +183,12 @@ function fetchImageDataUri(url: string | null | undefined): Promise<string | nul
         if (!response.ok) return null;
         const type = response.headers.get("content-type")?.split(";")[0] || "image/webp";
         const buffer = Buffer.from(await response.arrayBuffer());
-        return `data:${type};base64,${buffer.toString("base64")}`;
+        return await toDataUri(buffer, type, options);
       } catch {
         return null;
       }
     })();
-    textCache.set(url, pending);
+    textCache.set(key, pending);
   }
   return pending;
 }
@@ -383,20 +420,24 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   ]);
 
   const useDefaultFrame = frameId === 0 || frameId === 1 || !frame || frame.id === 0 || frame.id === 1;
-  const defaultFrameUri = fetchImageDataUri(defaultFrameBackgroundUrl()).then(
-    (uri) => uri ?? localFile("kira-frames/default.webp"),
-  );
+  const defaultFrameUri = fetchImageDataUri(defaultFrameBackgroundUrl(), {
+    quality: 78,
+    maxWidth: WIDTH,
+  }).then((uri) => uri ?? localFile("kira-frames/default.webp", { quality: 78, maxWidth: WIDTH }));
   const [frameUri, plateUri, iconUri, ratingPlate, bandWhite, bandGrey, goldUris, outlineUris] =
     await Promise.all([
       useDefaultFrame
         ? defaultFrameUri
-        : fetchImageDataUri(frame.imageUrl).then((uri) => uri ?? defaultFrameUri),
-      fetchImageDataUri(plate?.imageUrl),
-      fetchImageDataUri(icon?.imageUrl),
+        : fetchImageDataUri(frame.imageUrl, { quality: 78, maxWidth: WIDTH }).then(
+            (uri) => uri ?? defaultFrameUri,
+          ),
+      fetchImageDataUri(plate?.imageUrl, { quality: 82, maxWidth: 720 }),
+      fetchImageDataUri(icon?.imageUrl, { quality: 82, maxWidth: 200 }),
       localAsset(
         style === 1
           ? `intl/rate/${intlThreshold}.png`
           : `rate/UI_CMN_DXRating_S_${pad2(ratingPlateIndex(rating))}.png`,
+        style === 1 ? { quality: 84, maxWidth: 352 } : { quality: 84 },
       ),
       localAsset("name/UI_UPE_Name_Base_01.png"),
       localAsset("name/UI_UPE_Name_Base_01_grey.png"),
@@ -410,6 +451,7 @@ async function renderCard(params: URLSearchParams): Promise<string> {
           style === 1 && INTL_CLASS_OVERRIDES.has(classRank)
             ? `intl/class/UI_CMN_Class_S_${pad2(classRank)}.png`
             : `class/UI_CMN_Class_S_${pad2(classRank)}.png`,
+          { quality: 84 },
         )
       : null;
   const danUri =
@@ -418,6 +460,7 @@ async function renderCard(params: URLSearchParams): Promise<string> {
           style === 1 && INTL_DANI_OVERRIDES.has(dan)
             ? `intl/dani/UI_DNM_DaniPlate_${pad2(dan)}.png`
             : `dani/UI_DNM_DaniPlate_${pad2(dan)}.png`,
+          { quality: 84, maxWidth: 200 },
         )
       : null;
 
