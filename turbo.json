@@ -6,6 +6,10 @@
     },
     "typecheck": {
       "tags": ["ci"]
+    },
+    "build": {
+      "outputs": [".next/**", "!.next/cache/**"],
+      "tags": ["ci"]
     }
   }
 }
