@@ -4,9 +4,9 @@
   "private": true,
   "packageManager": "bun@1.4.3",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev": "bun run --bun next dev",
+    "build": "bun run --bun next build",
+    "start": "bun run --bun next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit"
   },

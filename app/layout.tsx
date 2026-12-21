@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { GitBranch } from "lucide-react";
@@ -20,15 +20,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://maimaidx.app"),
   title: {
     default: "SorutoNET",
     template: "%s · SorutoNET",
   },
   description: "舞萌 DX 收藏品、物品与乐曲查询",
+  openGraph: {
+    siteName: "SorutoNET",
+    locale: "zh_CN",
+    type: "website",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#ffffff",
 };
 
 const NEXT_VERSION = pkg.dependencies.next.replace(/^[\^~]/, "");
-const NODE_VERSION = process.versions.node;
+const bunVersion = (process.versions as Record<string, string | undefined>).bun;
+const RUNTIME_VERSION = bunVersion ? `Bun ${bunVersion}` : `Node ${process.versions.node}`;
 
 function VercelIcon() {
   return (
@@ -105,7 +116,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <NextIcon />
               Next.JS {NEXT_VERSION} /
               <NodeIcon />
-              Node {NODE_VERSION}
+              {RUNTIME_VERSION}
             </span>
           </div>
         </footer>

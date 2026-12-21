@@ -14,10 +14,26 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ kind: string; id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
-  return { title: `收藏品 #${(await params).id}` };
+  const { kind, id: rawId } = await params;
+  if (!isCollectionKind(kind)) return { title: "收藏品未找到" };
+  const id = Number.parseInt(rawId, 10);
+  if (!Number.isFinite(id)) return { title: "收藏品未找到" };
+  const sp = await searchParams;
+  const region = parseRegion(spText(sp, "region"));
+  const item = await getCollectible(region, kind, id).catch(() => null);
+  if (!item) return { title: `收藏品 #${id}` };
+  const name = item.name || item.detail?.name || `#${id}`;
+  const description = `${item.label} #${item.id}${item.detail?.genre ? ` · ${item.detail.genre}` : ""}`;
+  return {
+    title: name,
+    description,
+    openGraph: { title: name, description, type: "website" },
+  };
 }
 
 export default async function CollectionDetailPage({

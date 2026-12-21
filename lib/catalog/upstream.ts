@@ -170,8 +170,12 @@ const memCache = globalCache.__sorutoV3Cache ?? (globalCache.__sorutoV3Cache = n
 
 const ROOT_TTL_MS = 30_000;
 const IMMUTABLE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** Next.js data cache rejects entries over 2MB; skip it for those and rely on memCache. */
-const DATA_CACHE_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * Next.js data cache rejects entries over 2MB. Its accounting can exceed the raw
+ * file size, so keep a safety margin and rely on memCache for large content-addressed
+ * modules (music / charts are ~1.6–1.9MB raw).
+ */
+const DATA_CACHE_MAX_BYTES = 1_400_000;
 
 async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
   const now = Date.now();

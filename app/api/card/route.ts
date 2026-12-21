@@ -36,6 +36,7 @@ const TITLE_RIBBONS: Record<TitleRarity, string> = {
 
 const imageCache = new Map<string, Promise<string | null>>();
 const localCache = new Map<string, Promise<string>>();
+const localFileCache = new Map<string, Promise<string>>();
 
 function clampInt(value: string | null, min: number, max: number, fallback: number): number {
   if (!value) return fallback;
@@ -83,8 +84,14 @@ async function localAsset(rel: string): Promise<string> {
 }
 
 async function localFile(rel: string): Promise<string> {
-  const buffer = await readFile(path.join(process.cwd(), "public", rel));
-  return `data:image/webp;base64,${buffer.toString("base64")}`;
+  let pending = localFileCache.get(rel);
+  if (!pending) {
+    pending = readFile(path.join(process.cwd(), "public", rel)).then(
+      (buffer) => `data:image/webp;base64,${buffer.toString("base64")}`,
+    );
+    localFileCache.set(rel, pending);
+  }
+  return pending;
 }
 
 function fetchImageDataUri(url: string | null | undefined): Promise<string | null> {

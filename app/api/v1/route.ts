@@ -3,7 +3,7 @@ import { REGIONS } from "@/lib/catalog/regions";
 import { UPSTREAM_BASE } from "@/lib/catalog/upstream";
 import { COLLECTION_KINDS } from "@/lib/catalog/kinds";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
 export async function GET() {
   return ok({

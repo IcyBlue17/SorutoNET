@@ -13,10 +13,25 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
-  return { title: `地图 #${(await params).id}` };
+  const { id: rawId } = await params;
+  const id = Number.parseInt(rawId, 10);
+  if (!Number.isFinite(id)) return { title: "地图未找到" };
+  const sp = await searchParams;
+  const region = parseRegion(spText(sp, "region"));
+  const detail = await getMapDetail(region, id).catch(() => null);
+  if (!detail) return { title: `地图 #${id}` };
+  const name = detail.map.name || detail.map.infoName || `地图 #${id}`;
+  const description = `舞萌 DX 地图 #${id}${detail.map.infoName ? ` · ${detail.map.infoName}` : ""}`;
+  return {
+    title: name,
+    description,
+    openGraph: { title: name, description, type: "website" },
+  };
 }
 
 export default async function MapDetailPage({
