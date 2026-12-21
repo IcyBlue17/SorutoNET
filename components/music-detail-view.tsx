@@ -181,7 +181,11 @@ export function MusicDetailView({ song, region }: MusicDetailViewProps) {
                     </div>
                     <CardTitle className="mt-1 text-sm font-normal text-muted-foreground">
                       {chart.designer ? `谱师：${chart.designer}` : "谱师未知"}
-                      {chart.version !== undefined ? ` · 版本 ${chart.version}` : ""}
+                      {chart.versionTitle
+                        ? ` · 版本 ${chart.versionTitle}`
+                        : chart.version !== undefined
+                          ? ` · 版本 ${chart.version}`
+                          : ""}
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3 pt-3">

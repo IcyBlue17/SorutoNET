@@ -183,6 +183,7 @@ export interface ChartsModule {
 }
 
 export interface SongChartDetail extends SongChart {
+  versionTitle?: string;
   notes?: ChartNotes;
   combinedNotes?: ChartNotes;
   bpmMin?: number;
