@@ -157,7 +157,12 @@ function normalizeAliases(payload: AliasModule | null): Map<number, string[]> {
   return normalized;
 }
 
-function mergeChart(song: SongRaw, chart: SongChart, chartInfo?: ChartModuleEntry): SongChartDetail {
+function mergeChart(
+  song: SongRaw,
+  chart: SongChart,
+  chartInfo: ChartModuleEntry | undefined,
+  table: VersionTable,
+): SongChartDetail {
   const type = song.type ?? splitMusicId(song.musicId).type;
   const constant =
     typeof chart.constant === "number"
@@ -182,6 +187,7 @@ function mergeChart(song: SongRaw, chart: SongChart, chartInfo?: ChartModuleEntr
     constant,
     levelValue,
     version: chart.version,
+    versionTitle: table.of(chart.version)?.title,
     designer: chart.designer ?? chartInfo?.designer,
     maxNotes: chart.maxNotes ?? chartInfo?.maxNotes,
     notes: normalizeNotes(chart.notes) ?? normalizeNotes(chartInfo?.notes),
@@ -254,7 +260,7 @@ export function getMusicCatalog(region: RegionId): Promise<MusicCatalog> {
 
       const charts = (Array.isArray(raw.charts) ? raw.charts : [])
         .filter((chart) => chart && typeof chart.difficulty === "number")
-        .map((chart) => mergeChart({ ...raw, type }, chart, chartInfos[String(chart.difficulty)]))
+        .map((chart) => mergeChart({ ...raw, type }, chart, chartInfos[String(chart.difficulty)], table))
         .sort(
           (a, b) =>
             difficultySortKey(a.difficulty) - difficultySortKey(b.difficulty),
