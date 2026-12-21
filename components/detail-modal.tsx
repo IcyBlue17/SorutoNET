@@ -111,7 +111,7 @@ export function DetailModal({ children, onClose, label, className }: DetailModal
         aria-label={label}
         style={{ opacity: 0 }}
         className={cn(
-          "relative z-10 max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-4 shadow-2xl will-change-transform sm:p-6",
+          "relative z-10 max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-4 shadow-2xl sm:p-6",
           className,
         )}
       >

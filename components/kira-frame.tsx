@@ -92,20 +92,20 @@ export function KiraFrameImage({
 
   return (
     <span className="relative block h-full w-full">
-      {!ready ? (
-        <CatalogImage
-          src={src || kiraFrameFallbackUrl(frameId, "frame")}
-          alt={alt}
-          loading={loading}
-          sizes={sizes}
-        />
-      ) : null}
+      {/* Kept mounted behind the canvas so the frame never vanishes if the
+          browser fails to composite the WebGL blit (e.g. Safari layers). */}
+      <CatalogImage
+        src={src || kiraFrameFallbackUrl(frameId, "frame")}
+        alt={alt}
+        loading={loading}
+        sizes={sizes}
+      />
       <canvas
         ref={canvasRef}
         role="img"
         aria-label={alt}
         className={cn(
-          "block h-full w-full object-contain transition-opacity duration-200",
+          "absolute inset-0 block h-full w-full object-contain transition-opacity duration-200",
           ready ? "opacity-100" : "opacity-0",
           className,
         )}
