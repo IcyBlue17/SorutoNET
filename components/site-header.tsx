@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import Image from "next/image";
+import { CatalogImage } from "@/components/catalog-image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -81,14 +81,15 @@ export function SiteHeader() {
           aria-label="SorutoNET"
           className="mr-2 flex shrink-0 items-center"
         >
-          <Image
-            src="/dex.webp"
-            alt="SorutoNET"
-            width={32}
-            height={32}
-            priority
-            className="size-8 rounded-lg object-cover"
-          />
+          <span className="relative block size-8 shrink-0 overflow-hidden rounded-lg">
+            <CatalogImage
+              src="/dex.webp"
+              alt="SorutoNET"
+              loading="eager"
+              sizes="32px"
+              imgClassName="object-cover"
+            />
+          </span>
         </Link>
 
         <nav className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">

@@ -32,6 +32,14 @@ export const metadata: Metadata = {
 const NEXT_VERSION = pkg.dependencies.next.replace(/^[\^~]/, "");
 const NODE_VERSION = process.versions.node;
 
+function VercelIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className="size-3">
+      <path d="M24 22.525H0l12-21.05 12 21.05Z" />
+    </svg>
+  );
+}
+
 function NextIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className="size-3">
@@ -91,6 +99,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <footer className="border-t border-border/60 font-mono text-[11px] text-muted-foreground">
             <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
               <span className="inline-flex items-center gap-1.5">
+                <VercelIcon />
                 {deployEnv} /
                 <GitBranch aria-hidden className="size-3" />
                 {commit}

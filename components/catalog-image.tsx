@@ -24,7 +24,10 @@ export function CatalogImage({
   loading = "lazy",
   sizes = "(max-width: 640px) 50vw, 240px",
 }: CatalogImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const loaded = loadedSrc === src;
+  const failed = failedSrc === src;
 
   if (!src || failed) {
     return (
@@ -40,8 +43,12 @@ export function CatalogImage({
   }
 
   return (
-    <span className={cn("relative block h-full w-full", className)}>
+    <span className={cn("relative block h-full w-full overflow-hidden", className)}>
+      {!loaded ? <span aria-hidden className="shimmer absolute inset-0" /> : null}
       <Image
+        ref={(img) => {
+          if (img?.complete && img.naturalWidth > 0) setLoadedSrc(src);
+        }}
         src={src}
         alt={alt}
         fill
@@ -49,8 +56,13 @@ export function CatalogImage({
         priority={loading === "eager"}
         loading={loading === "eager" ? undefined : "lazy"}
         decoding="async"
-        onError={() => setFailed(true)}
-        className={cn("object-contain", imgClassName)}
+        onLoad={() => setLoadedSrc(src)}
+        onError={() => setFailedSrc(src)}
+        className={cn(
+          "object-contain transition-opacity duration-300",
+          loaded ? "opacity-100" : "opacity-0",
+          imgClassName,
+        )}
       />
     </span>
   );
