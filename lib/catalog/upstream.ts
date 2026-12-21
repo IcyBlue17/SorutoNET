@@ -157,6 +157,8 @@ const memCache = globalCache.__sorutoV3Cache ?? (globalCache.__sorutoV3Cache = n
 
 const ROOT_TTL_MS = 30_000;
 const IMMUTABLE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Next.js data cache rejects entries over 2MB; skip it for those and rely on memCache. */
+const DATA_CACHE_MAX_BYTES = 2 * 1024 * 1024;
 
 async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
   const now = Date.now();
@@ -180,7 +182,7 @@ async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): 
 
 async function fetchText(
   url: string,
-  options: { expectedSha256?: string; revalidate?: number } = {},
+  options: { expectedSha256?: string; revalidate?: number; noStore?: boolean } = {},
 ): Promise<string> {
   let response: Response;
   try {
@@ -188,7 +190,7 @@ async function fetchText(
       headers: { accept: "application/json, text/plain, */*" },
       ...(options.revalidate != null
         ? { next: { revalidate: options.revalidate } }
-        : { cache: "force-cache" as RequestCache }),
+        : { cache: (options.noStore ? "no-store" : "force-cache") as RequestCache }),
     });
   } catch (error) {
     throw new CatalogError(
@@ -302,7 +304,10 @@ export async function getModule<T>(region: RegionId, moduleName: string): Promis
   const spec = await getModuleSpec(region, moduleName);
   const url = resolveSameOriginPath(spec.path);
   return cached(`v3:module:${url}`, IMMUTABLE_TTL_MS, async () => {
-    const text = await fetchText(url, { expectedSha256: spec.sha256 });
+    const text = await fetchText(url, {
+      expectedSha256: spec.sha256,
+      noStore: (spec.bytes ?? 0) > DATA_CACHE_MAX_BYTES,
+    });
     try {
       return JSON.parse(text) as T;
     } catch {
