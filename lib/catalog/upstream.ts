@@ -10,7 +10,7 @@ import type {
 } from "./types";
 
 export const UPSTREAM_BASE = (
-  process.env.CATALOG_V3_BASE_URL || "https://prism-catalog.naominet.cv"
+  process.env.CATALOG_V3_BASE_URL || "https://cdn.maimaidx.app"
 ).replace(/\/+$/, "");
 
 export class CatalogError extends Error {
