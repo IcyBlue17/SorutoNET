@@ -3,6 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { CatalogImage } from "@/components/catalog-image";
+import {
+  createDefaultFrameScene,
+  type DefaultFrameController,
+} from "@/lib/client/default-frame-scene";
 import { DEFAULT_FRAME_FALLBACK_URL } from "@/lib/catalog/kira-frames";
 import { cn } from "@/lib/utils";
 
@@ -19,8 +23,8 @@ interface DefaultFrameImageProps {
 
 /**
  * Frame id 1 (デフォルト) / 0: the cabinet's frame texture is transparent, so the
- * animated default upper-monitor background (`UI_CMN_SubBG_Game`) shows through.
- * We draw that artwork with a gentle cabinet-style motion loop.
+ * animated default upper-monitor background (`UI_CMN_SubBG`) shows through. We
+ * replay the prefab scene (2D layers + 3D meshes + its 10s animator loop).
  */
 export function DefaultFrameImage({
   src,
@@ -38,19 +42,18 @@ export function DefaultFrameImage({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let image: HTMLImageElement | null = null;
-    let raf = 0;
-    let visible = true;
     let disposed = false;
+    let raf = 0;
+    let controller: DefaultFrameController | null = null;
+    let observer: ResizeObserver | null = null;
+    let io: IntersectionObserver | null = null;
+    let visible = true;
     const reducedMotion =
       typeof window.matchMedia === "function"
         ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
         : false;
 
-    const resize = () => {
+    const resizeCanvas = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cw = canvas.clientWidth;
       const ch = canvas.clientHeight;
@@ -61,85 +64,13 @@ export function DefaultFrameImage({
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width;
         canvas.height = height;
-        if (image) draw(performance.now() / 1000);
+        controller?.resize(width, height);
       }
     };
 
-    const draw = (time: number) => {
-      if (!image) return;
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
-
-      const zoom = 1.03 + 0.012 * Math.sin(time * 0.55);
-      const panX = Math.sin(time * 0.31) * w * 0.006;
-      const panY = Math.cos(time * 0.27) * h * 0.008;
-      const dw = w * zoom;
-      const dh = h * zoom;
-      ctx.drawImage(image, (w - dw) / 2 + panX, (h - dh) / 2 + panY, dw, dh);
-
-      // Soft moving sheen.
-      const sweep = ((time * 0.12) % 1) * (w + h * 0.8) - h * 0.4;
-      const sheen = ctx.createLinearGradient(sweep - h * 0.3, 0, sweep + h * 0.3, h);
-      sheen.addColorStop(0, "rgba(255,255,255,0)");
-      sheen.addColorStop(0.5, "rgba(255,255,255,0.18)");
-      sheen.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.globalCompositeOperation = "lighter";
-      ctx.fillStyle = sheen;
-      ctx.fillRect(0, 0, w, h);
-
-      // Twinkling sparkles.
-      for (let i = 0; i < 18; i++) {
-        const px = (((i * 73) % 100) / 100) * w;
-        const py = (((i * 37 + 13) % 100) / 100) * h;
-        const phase = time * (1.1 + (i % 5) * 0.17) + i * 1.7;
-        const alpha = Math.max(0, Math.sin(phase)) * 0.55;
-        if (alpha <= 0) continue;
-        const r = (0.8 + (i % 3) * 0.45) * (w / 720);
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(px, py, r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
-    };
-
-    const tick = (now: number) => {
-      if (disposed) return;
-      raf = window.requestAnimationFrame(tick);
-      if (!visible || !image) return;
-      draw(now / 1000);
-    };
-
-    const start = (img: HTMLImageElement) => {
-      if (disposed) return;
-      image = img;
-      setReadySrc(primarySrc);
-      resize();
-      if (reducedMotion) {
-        draw(1.2);
-      } else if (!raf) {
-        raf = window.requestAnimationFrame(tick);
-      }
-    };
-
-    const load = (source: string, isFallback: boolean) => {
-      const img = new Image();
-      img.decoding = "async";
-      img.crossOrigin = "anonymous";
-      img.onload = () => start(img);
-      img.onerror = () => {
-        if (!isFallback && primarySrc !== fallbackSrc) load(fallbackSrc, true);
-      };
-      img.src = source;
-    };
-
-    resize();
-    const observer = new ResizeObserver(resize);
+    resizeCanvas();
+    observer = new ResizeObserver(resizeCanvas);
     observer.observe(canvas);
-    let io: IntersectionObserver | null = null;
     if (typeof IntersectionObserver === "function") {
       io = new IntersectionObserver(
         (records) => {
@@ -150,15 +81,46 @@ export function DefaultFrameImage({
       );
       io.observe(canvas);
     }
-    load(primarySrc, primarySrc === fallbackSrc);
+
+    let lastTick = 0;
+    const tick = (now: number) => {
+      if (disposed) return;
+      raf = window.requestAnimationFrame(tick);
+      if (!controller || !visible || document.hidden) return;
+      if (now - lastTick < 33) return;
+      lastTick = now;
+      controller.render(now / 1000);
+    };
+
+    createDefaultFrameScene(canvas, () => {
+      if (disposed) return;
+      setReadySrc(primarySrc);
+    })
+      .then((created) => {
+        if (disposed) {
+          created.dispose();
+          return;
+        }
+        controller = created;
+        resizeCanvas();
+        if (reducedMotion) {
+          controller.render(1.2);
+        } else {
+          raf = window.requestAnimationFrame(tick);
+        }
+      })
+      .catch(() => {
+        // Fallback static image stays visible.
+      });
 
     return () => {
       disposed = true;
-      observer.disconnect();
+      observer?.disconnect();
       io?.disconnect();
       if (raf) window.cancelAnimationFrame(raf);
+      controller?.dispose();
     };
-  }, [primarySrc, fallbackSrc]);
+  }, [primarySrc]);
 
   return (
     <span className="relative block h-full w-full">
