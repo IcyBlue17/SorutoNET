@@ -23,3 +23,10 @@ export function kiraFrameFallbackUrl(id: number, part: KiraFramePart): string {
 }
 
 export const KIRA_RAMP_FALLBACK_URL = "/kira-frames/ramp.webp";
+
+/** Frame id 1 (デフォルト) and missing id 0 show the cabinet's animated default background. */
+export function isDefaultFrame(id: number): boolean {
+  return id === 0 || id === 1;
+}
+
+export const DEFAULT_FRAME_FALLBACK_URL = "/kira-frames/default.webp";

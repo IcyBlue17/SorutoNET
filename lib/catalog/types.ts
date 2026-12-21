@@ -90,6 +90,8 @@ export interface CollectionEntry {
   detail: CollectionDetail | null;
   /** Present on frame entries whose FrameData.isEffect is true. */
   effect?: CollectionFrameEffect;
+  /** Default blank frame (id 0/1): URL of the cabinet's animated default background. */
+  defaultBackground?: string;
   rarity: TitleRarity;
   isPseudo: boolean;
   isDefault: boolean;

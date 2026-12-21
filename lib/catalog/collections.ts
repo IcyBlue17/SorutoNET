@@ -10,6 +10,7 @@ import { isKiraFrame } from "./kira-frames";
 import {
   CatalogError,
   collectionImageUrlWithPattern,
+  defaultFrameBackgroundUrl,
   frameEffectUrls,
   getModule,
   getPartition,
@@ -146,6 +147,8 @@ export async function getCollection(region: RegionId, kind: string): Promise<Par
     if (detail) itemDetail.set(id, detail);
 
     const effect = collectionEffect(kind, id, detail);
+    const defaultBackground =
+      kind === "frame" && (id === 1 || id === 0) ? defaultFrameBackgroundUrl() : undefined;
     entries.push({
       kind,
       id,
@@ -153,6 +156,7 @@ export async function getCollection(region: RegionId, kind: string): Promise<Par
       imageUrl: collectionImageUrlWithPattern(partition.collectionPattern, config, id),
       detail,
       ...(effect ? { effect } : {}),
+      ...(defaultBackground ? { defaultBackground } : {}),
       rarity: parseRarity(detail?.rareType, detail?.genre),
       isPseudo: isPseudoMenuEntry(id, name),
       isDefault: id === 1,
@@ -396,6 +400,9 @@ export async function getCollectible(
   }
   const name = entry?.name || detail?.name || `#${id}`;
   const effect = entry?.effect ?? collectionEffect(kind, id, detail);
+  const defaultBackground =
+    entry?.defaultBackground ??
+    (kind === "frame" && (id === 1 || id === 0) ? defaultFrameBackgroundUrl() : undefined);
   return {
     region,
     kind,
@@ -411,6 +418,7 @@ export async function getCollectible(
       ),
     detail,
     ...(effect ? { effect } : {}),
+    ...(defaultBackground ? { defaultBackground } : {}),
     rarity: parseRarity(detail?.rareType, detail?.genre),
     isPseudo: entry?.isPseudo ?? isPseudoMenuEntry(id, name),
     isDefault: entry?.isDefault ?? id === 1,

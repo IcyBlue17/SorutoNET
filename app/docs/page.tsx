@@ -21,6 +21,12 @@ export const metadata: Metadata = {
 const endpoints = [
   {
     method: "GET",
+    path: "/api/card",
+    description: "玩家名片 SVG 预览图（name / rating / icon / plate / frame / title / class / dan / region）",
+    params: ["name", "rating", "icon", "plate", "frame", "title", "class", "dan", "region"],
+  },
+  {
+    method: "GET",
     path: "/api/v1",
     description: "API 索引与端点列表",
     params: [],

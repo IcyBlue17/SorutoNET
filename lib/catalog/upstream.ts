@@ -127,6 +127,11 @@ export function frameEffectUrls(id: number): {
   };
 }
 
+/** Shared-media URL of the default blank-frame background (UI_CMN_SubBG_Game). */
+export function defaultFrameBackgroundUrl(): string {
+  return `${UPSTREAM_BASE}/v3/media/frame/UI_CMN_SubBG_Game.webp`;
+}
+
 export function collectionImageUrl(kindName: string, id: number, pattern?: string | null): string | null {
   const kind = COLLECTION_KINDS[kindName];
   if (!kind) return null;

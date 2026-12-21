@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { KiraFrameImage } from "@/components/kira-frame";
+import { DefaultFrameImage } from "@/components/default-frame";
 import { CollectionDetailView } from "@/components/collection-detail-view";
 import { DetailModal } from "@/components/detail-modal";
 import { Pagination } from "@/components/pagination";
@@ -301,6 +302,16 @@ export function CollectionBrowser() {
                               frameId={entry.id}
                               src={entry.imageUrl}
                               effect={entry.effect}
+                              alt={name}
+                              sizes={
+                                wideCard
+                                  ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                  : "220px"
+                              }
+                            />
+                          ) : entry.defaultBackground ? (
+                            <DefaultFrameImage
+                              src={entry.defaultBackground}
                               alt={name}
                               sizes={
                                 wideCard

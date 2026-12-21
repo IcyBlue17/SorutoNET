@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  outputFileTracingIncludes: {
+    "/api/card": ["./public/card-assets/**/*", "./public/kira-frames/**/*"],
+  },
   async headers() {
     return [
       {

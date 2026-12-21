@@ -1,5 +1,6 @@
 import { CatalogImage } from "@/components/catalog-image";
 import { KiraFrameImage } from "@/components/kira-frame";
+import { DefaultFrameImage } from "@/components/default-frame";
 import { RarityBadge } from "@/components/badges";
 import { COLLECTION_KINDS, RARITY_LABELS } from "@/lib/catalog/kinds";
 import type { CollectionEntry } from "@/lib/catalog/types";
@@ -18,7 +19,8 @@ export function CollectionDetailView({ item }: CollectionDetailViewProps) {
   const wide = item.kind === "plate" || item.kind === "frame";
   const isIcon = item.kind === "icon";
   const isKira = item.kind === "frame" && Boolean(item.effect);
-  const hasImage = Boolean(isKira || (config?.hasImage && item.imageUrl));
+  const isDefaultFrame = item.kind === "frame" && Boolean(item.defaultBackground);
+  const hasImage = Boolean(isKira || isDefaultFrame || (config?.hasImage && item.imageUrl));
 
   const rows: Array<[string, string]> = [];
   rows.push(["ID", String(item.id)]);
@@ -50,6 +52,13 @@ export function CollectionDetailView({ item }: CollectionDetailViewProps) {
             frameId={item.id}
             src={item.imageUrl}
             effect={item.effect}
+            alt={name}
+            loading="eager"
+            sizes={wide ? "720px" : "200px"}
+          />
+        ) : isDefaultFrame && item.defaultBackground ? (
+          <DefaultFrameImage
+            src={item.defaultBackground}
             alt={name}
             loading="eager"
             sizes={wide ? "720px" : "200px"}
