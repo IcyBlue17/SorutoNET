@@ -30,10 +30,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const deployEnv =
     process.env.VERCEL_ENV === "production"
-      ? "PROD"
+      ? "prod"
       : process.env.VERCEL_ENV === "preview"
-        ? "PREVIEW"
-        : "DEV";
+        ? "preview"
+        : "dev";
   const commit = (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7) || "local";
 
   return (
@@ -41,6 +41,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="zh-CN"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <link rel="preconnect" href="https://cdn.maimaidx.app" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://cdn.maimaidx.app" />
+      </head>
       <body className="flex min-h-full flex-col">
         <TooltipProvider>
           <Suspense fallback={<div className="h-14 border-b border-border" />}>
