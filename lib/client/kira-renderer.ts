@@ -324,13 +324,22 @@ class KiraRenderer {
         target.failed = true;
         return;
       }
+      const retryFallback = () => {
+        if (!isFallback && source.fallback && source.fallback !== src) {
+          load(source.fallback, true);
+        } else {
+          target.failed = true;
+        }
+      };
       const image = new Image();
       image.decoding = "async";
+      // CDN textures are cross-origin; without CORS mode WebGL texImage2D rejects them.
+      image.crossOrigin = "anonymous";
       image.onload = () => {
         try {
           const texture = this.gl.createTexture();
           if (!texture) {
-            target.failed = true;
+            retryFallback();
             return;
           }
           this.gl.bindTexture(this.gl.TEXTURE_2D, texture);
@@ -350,16 +359,10 @@ class KiraRenderer {
           target.ready = true;
           this.dirty = true;
         } catch {
-          target.failed = true;
+          retryFallback();
         }
       };
-      image.onerror = () => {
-        if (!isFallback && source.fallback && source.fallback !== src) {
-          load(source.fallback, true);
-        } else {
-          target.failed = true;
-        }
-      };
+      image.onerror = retryFallback;
       image.src = src;
     };
     load(source.url || source.fallback, !source.url || source.url === source.fallback);
