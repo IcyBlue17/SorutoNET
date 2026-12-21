@@ -1,0 +1,51 @@
+"use client";
+
+import { useState } from "react";
+
+import { DetailModal } from "@/components/detail-modal";
+import { MapDetailView } from "@/components/map-detail-view";
+import { ModalLoading } from "@/components/modal-loading";
+import { SongModal } from "@/components/song-modal";
+import { useCatalog } from "@/lib/client/catalog-cache";
+import type { MapDetailResult } from "@/lib/catalog/items";
+import type { RegionId } from "@/lib/catalog/types";
+
+interface MapDetailModalProps {
+  mapId: number;
+  region: RegionId;
+  onClose: () => void;
+}
+
+export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) {
+  const { data, error } = useCatalog<MapDetailResult>(
+    `/api/v1/items/maps/${mapId}?region=${region}`,
+  );
+  const [musicId, setMusicId] = useState<number | null>(null);
+
+  return (
+    <>
+      <DetailModal
+        key={`${region}-${mapId}`}
+        className="max-w-4xl"
+        label="地图详情"
+        onClose={onClose}
+      >
+        {data ? (
+          <MapDetailView
+            map={data.map}
+            musicTitles={data.musicTitles}
+            region={region}
+            onOpenMusic={setMusicId}
+          />
+        ) : error ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">{error}</p>
+        ) : (
+          <ModalLoading label="正在加载地图…" />
+        )}
+      </DetailModal>
+      {musicId !== null ? (
+        <SongModal region={region} songId={musicId} onClose={() => setMusicId(null)} />
+      ) : null}
+    </>
+  );
+}
