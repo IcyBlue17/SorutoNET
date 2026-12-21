@@ -47,9 +47,7 @@ export default async function MusicDetailPage({
         <ArrowLeft className="size-3.5" />
         返回乐曲查询（{regionLabel(region)}）
       </Link>
-      <div className="rounded-2xl border border-border bg-white p-4 sm:p-6">
-        <MusicDetailView song={song} region={region} />
-      </div>
+      <MusicDetailView song={song} region={region} />
     </div>
   );
 }

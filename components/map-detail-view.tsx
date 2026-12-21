@@ -152,99 +152,97 @@ export function MapDetailView({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border p-4 sm:p-5">
-        <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-border bg-neutral-50 p-6">
-            <span
-              className="absolute top-3 left-3 size-3 rounded-full border border-white"
-              style={{ backgroundColor: accent }}
-              title={map.color?.name ?? map.color?.str}
-            />
-            {map.imageUrl ? (
-              <div className="size-40 max-w-full">
-                <CatalogImage
-                  src={map.imageUrl}
-                  alt={map.name ?? `地图 ${map.id}`}
-                  loading="eager"
-                  sizes="160px"
-                />
-              </div>
-            ) : (
-              <div className="flex flex-col items-center gap-2 text-neutral-400">
-                <MapIcon className="size-10" aria-hidden />
-                <span className="text-xs">暂无地图图片</span>
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <TagBadge>{regionLabel(region)}</TagBadge>
-                {map.isCollabo ? <TagBadge>联动区域</TagBadge> : null}
-                {map.isInfinity ? <TagBadge>无限</TagBadge> : null}
-                {map.openEvent?.alwaysOpen ? <TagBadge>常时开放</TagBadge> : null}
-              </div>
-              <h2 className="mt-2 text-xl font-semibold tracking-tight">
-                {map.name || map.infoName || `地图 #${map.id}`}
-              </h2>
-              {map.infoName && map.name !== map.infoName ? (
-                <p className="text-sm text-muted-foreground">{map.infoName}</p>
-              ) : null}
+      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+        <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden p-6">
+          <span
+            className="absolute top-3 left-3 size-3 rounded-full border border-white"
+            style={{ backgroundColor: accent }}
+            title={map.color?.name ?? map.color?.str}
+          />
+          {map.imageUrl ? (
+            <div className="size-40 max-w-full">
+              <CatalogImage
+                src={map.imageUrl}
+                alt={map.name ?? `地图 ${map.id}`}
+                loading="eager"
+                sizes="160px"
+              />
             </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-neutral-400">
+              <MapIcon className="size-10" aria-hidden />
+              <span className="text-xs">暂无地图图片</span>
+            </div>
+          )}
+        </div>
 
-            <dl className="grid grid-cols-2 gap-2 text-sm">
-              <div className="rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                <dt className="text-xs text-muted-foreground">地图 ID</dt>
-                <dd className="font-mono">{map.id}</dd>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                <dt className="text-xs text-muted-foreground">区域颜色</dt>
-                <dd className="flex items-center gap-1.5">
-                  <span
-                    className="inline-block size-3 rounded-full border border-neutral-300"
-                    style={{ backgroundColor: accent }}
-                  />
-                  {map.color?.name ?? map.color?.str ?? "—"}
-                </dd>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                <dt className="text-xs text-muted-foreground">最大距离</dt>
-                <dd className="font-mono">{map.maxDistance ?? "—"}</dd>
-              </div>
-              <div className="rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                <dt className="text-xs text-muted-foreground">bonus 倍率</dt>
-                <dd className="font-mono">
-                  {map.bonusMusicMagnification !== undefined
-                    ? `${map.bonusMusicMagnification / 10}%`
-                    : "—"}
-                </dd>
-              </div>
-              {map.island?.str ? (
-                <div className="rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                  <dt className="text-xs text-muted-foreground">岛屿</dt>
-                  <dd>{map.island.str}</dd>
-                </div>
-              ) : null}
-              {map.netOpenName?.str ? (
-                <div className="rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                  <dt className="text-xs text-muted-foreground">开放网络</dt>
-                  <dd className="font-mono text-xs">{map.netOpenName.str}</dd>
-                </div>
-              ) : null}
-              {map.openEvent?.name ? (
-                <div className="col-span-2 rounded-lg border border-border/60 bg-neutral-50 px-3 py-2">
-                  <dt className="text-xs text-muted-foreground">开放条件</dt>
-                  <dd>{map.openEvent.name}</dd>
-                </div>
-              ) : null}
-            </dl>
+        <div className="space-y-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <TagBadge>{regionLabel(region)}</TagBadge>
+              {map.isCollabo ? <TagBadge>联动区域</TagBadge> : null}
+              {map.isInfinity ? <TagBadge>无限</TagBadge> : null}
+              {map.openEvent?.alwaysOpen ? <TagBadge>常时开放</TagBadge> : null}
+            </div>
+            <h2 className="mt-2 text-xl font-semibold tracking-tight">
+              {map.name || map.infoName || `地图 #${map.id}`}
+            </h2>
+            {map.infoName && map.name !== map.infoName ? (
+              <p className="text-sm text-muted-foreground">{map.infoName}</p>
+            ) : null}
           </div>
+
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">地图 ID</dt>
+              <dd className="font-mono">{map.id}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">区域颜色</dt>
+              <dd className="flex items-center gap-1.5">
+                <span
+                  className="inline-block size-3 rounded-full border border-neutral-300"
+                  style={{ backgroundColor: accent }}
+                />
+                {map.color?.name ?? map.color?.str ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">最大距离</dt>
+              <dd className="font-mono">{map.maxDistance ?? "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">bonus 倍率</dt>
+              <dd className="font-mono">
+                {map.bonusMusicMagnification !== undefined
+                  ? `${map.bonusMusicMagnification / 10}%`
+                  : "—"}
+              </dd>
+            </div>
+            {map.island?.str ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">岛屿</dt>
+                <dd>{map.island.str}</dd>
+              </div>
+            ) : null}
+            {map.netOpenName?.str ? (
+              <div>
+                <dt className="text-xs text-muted-foreground">开放网络</dt>
+                <dd className="font-mono text-xs">{map.netOpenName.str}</dd>
+              </div>
+            ) : null}
+            {map.openEvent?.name ? (
+              <div className="col-span-2">
+                <dt className="text-xs text-muted-foreground">开放条件</dt>
+                <dd>{map.openEvent.name}</dd>
+              </div>
+            ) : null}
+          </dl>
         </div>
       </div>
 
       {map.bonusMusic ? (
-        <div className="rounded-xl border border-border p-4">
+        <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Music2 className="size-4" />
             Bonus 曲：{map.bonusMusic.str ?? `#${map.bonusMusic.id}`}
@@ -263,7 +261,7 @@ export function MapDetailView({
       ) : null}
 
       {taskMusics.length > 0 ? (
-        <div className="rounded-xl border border-border p-4">
+        <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Music2 className="size-4" />
             课题曲
@@ -304,7 +302,7 @@ export function MapDetailView({
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-border p-4">
+      <div>
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Gift className="size-4" />
           跑图奖励（{treasures.length}）

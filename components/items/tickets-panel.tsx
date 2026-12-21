@@ -47,7 +47,7 @@ export function TicketsPanel({ region }: { region: RegionId }) {
           <div key={ticket.id} data-reveal>
             <Card className="h-full">
               <div className="flex gap-3 p-3">
-                <div className="size-16 shrink-0 overflow-hidden rounded-lg border border-border/60 bg-muted/25">
+                <div className="size-16 shrink-0 overflow-hidden rounded-lg">
                   <CatalogImage
                     src={ticket.imageUrl}
                     alt={ticket.name ?? `#${ticket.id}`}

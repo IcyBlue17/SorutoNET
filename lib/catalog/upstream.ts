@@ -113,6 +113,20 @@ export function collectionImageUrlWithPattern(
   return fallback;
 }
 
+/** Shared-media URLs of the FX_Frame shader textures for an animated frame. */
+export function frameEffectUrls(id: number): {
+  mask: string;
+  pattern: string;
+  ramp: string;
+} {
+  const id6 = pad6(id);
+  return {
+    mask: `${UPSTREAM_BASE}/v3/media/frame/UI_FrameMask_${id6}.webp`,
+    pattern: `${UPSTREAM_BASE}/v3/media/frame/UI_FramePattern_${id6}.webp`,
+    ramp: `${UPSTREAM_BASE}/v3/media/frame/FX_Frame_Rainbow.webp`,
+  };
+}
+
 export function collectionImageUrl(kindName: string, id: number, pattern?: string | null): string | null {
   const kind = COLLECTION_KINDS[kindName];
   if (!kind) return null;

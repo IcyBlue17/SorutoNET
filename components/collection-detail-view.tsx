@@ -1,4 +1,5 @@
 import { CatalogImage } from "@/components/catalog-image";
+import { KiraFrameImage } from "@/components/kira-frame";
 import { RarityBadge } from "@/components/badges";
 import { COLLECTION_KINDS, RARITY_LABELS } from "@/lib/catalog/kinds";
 import type { CollectionEntry } from "@/lib/catalog/types";
@@ -16,7 +17,8 @@ export function CollectionDetailView({ item }: CollectionDetailViewProps) {
   const name = item.name || detail?.name || `#${item.id}`;
   const wide = item.kind === "plate" || item.kind === "frame";
   const isIcon = item.kind === "icon";
-  const hasImage = Boolean(config?.hasImage && item.imageUrl);
+  const isKira = item.kind === "frame" && Boolean(item.effect);
+  const hasImage = Boolean(isKira || (config?.hasImage && item.imageUrl));
 
   const rows: Array<[string, string]> = [];
   rows.push(["ID", String(item.id)]);
@@ -33,21 +35,37 @@ export function CollectionDetailView({ item }: CollectionDetailViewProps) {
   const imageBlock = hasImage ? (
     <div
       className={cn(
-        "shrink-0 overflow-hidden rounded-xl border border-border bg-neutral-50",
+        "shrink-0 overflow-hidden",
         wide ? "w-full" : isIcon ? "mx-auto w-36 sm:mx-0" : "mx-auto w-40 sm:mx-0",
       )}
     >
-      <div className={cn("flex items-center justify-center p-2", wide ? "aspect-[720/200]" : "aspect-square")}>
-        <CatalogImage
-          src={item.imageUrl}
-          alt={name}
-          loading="eager"
-          sizes={wide ? "720px" : isIcon ? "144px" : "200px"}
-        />
+      <div
+        className={cn(
+          "flex items-center justify-center",
+          item.kind === "frame" ? "aspect-[1080/452]" : wide ? "aspect-[720/200]" : "aspect-square",
+        )}
+      >
+        {isKira && item.effect ? (
+          <KiraFrameImage
+            frameId={item.id}
+            src={item.imageUrl}
+            effect={item.effect}
+            alt={name}
+            loading="eager"
+            sizes={wide ? "720px" : "200px"}
+          />
+        ) : (
+          <CatalogImage
+            src={item.imageUrl}
+            alt={name}
+            loading="eager"
+            sizes={wide ? "720px" : isIcon ? "144px" : "200px"}
+          />
+        )}
       </div>
     </div>
   ) : (
-    <div className="flex aspect-[4/3] w-full shrink-0 items-center justify-center rounded-xl border border-border bg-neutral-50 p-4 text-center sm:w-56">
+    <div className="flex aspect-[4/3] w-full shrink-0 items-center justify-center p-4 text-center sm:w-56">
       <div className="space-y-2">
         {item.rarity !== "normal" ? <RarityBadge rarity={item.rarity} /> : null}
         <p className="text-base font-medium break-words">{name}</p>
@@ -94,7 +112,7 @@ function DetailRows({ rows, normText }: { rows: Array<[string, string]>; normTex
   return (
     <div className="space-y-3">
       {normText ? (
-        <p className="rounded-lg border border-border bg-neutral-50 px-3 py-2 text-sm text-neutral-600">
+        <p className="text-sm leading-relaxed text-neutral-600">
           {normText}
         </p>
       ) : null}

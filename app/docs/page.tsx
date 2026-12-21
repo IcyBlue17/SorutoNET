@@ -198,7 +198,7 @@ export default function DocsPage() {
           <h2 className="text-sm font-semibold">收藏品 kind</h2>
           <div className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             {Object.entries(COLLECTION_KINDS).map(([kind, config]) => (
-              <div key={kind} className="rounded-lg border border-border px-2.5 py-2">
+              <div key={kind}>
                 <div className="font-mono text-xs text-neutral-900">{kind}</div>
                 <div className="text-muted-foreground">{config.label}</div>
               </div>

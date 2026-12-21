@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
+import { KiraFrameImage } from "@/components/kira-frame";
 import { CollectionDetailView } from "@/components/collection-detail-view";
 import { DetailModal } from "@/components/detail-modal";
 import { Pagination } from "@/components/pagination";
@@ -295,17 +296,31 @@ export function CollectionBrowser() {
                             isIcon ? "mx-auto aspect-square w-[78%]" : "h-full w-full",
                           )}
                         >
-                          <CatalogImage
-                            src={entry.imageUrl}
-                            alt={name}
-                            sizes={
-                              wideCard
-                                ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                                : isIcon
-                                  ? "160px"
-                                  : "(max-width: 640px) 45vw, 220px"
-                            }
-                          />
+                          {entry.effect ? (
+                            <KiraFrameImage
+                              frameId={entry.id}
+                              src={entry.imageUrl}
+                              effect={entry.effect}
+                              alt={name}
+                              sizes={
+                                wideCard
+                                  ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                  : "220px"
+                              }
+                            />
+                          ) : (
+                            <CatalogImage
+                              src={entry.imageUrl}
+                              alt={name}
+                              sizes={
+                                wideCard
+                                  ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                  : isIcon
+                                    ? "160px"
+                                    : "(max-width: 640px) 45vw, 220px"
+                              }
+                            />
+                          )}
                         </div>
                       </div>
                       <p className="mt-2 line-clamp-1 text-center text-sm font-medium text-neutral-900">

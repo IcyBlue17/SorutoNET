@@ -146,7 +146,7 @@ export function MusicBrowser() {
             >
               <div className="rounded-2xl border border-neutral-200/80 bg-white p-3 shadow-[0_1px_4px_rgba(0,0,0,0.04)] transition hover:border-neutral-400">
                 <div className="flex gap-4">
-                  <div className="relative block size-24 shrink-0 overflow-hidden rounded-xl border border-border bg-neutral-50 sm:size-28">
+                  <div className="relative block size-24 shrink-0 overflow-hidden rounded-lg sm:size-28">
                     <CatalogImage
                       src={song.jacketUrl}
                       alt={song.title}

@@ -6,15 +6,18 @@ import {
   parseRarity,
 } from "./kinds";
 import { memo } from "./memo";
+import { isKiraFrame } from "./kira-frames";
 import {
   CatalogError,
   collectionImageUrlWithPattern,
+  frameEffectUrls,
   getModule,
   getPartition,
 } from "./upstream";
 import type {
   CollectionDetail,
   CollectionEntry,
+  CollectionFrameEffect,
   CollectionModule,
   CollectionRawItem,
   RegionId,
@@ -60,6 +63,8 @@ export function normalizeCollectionDetail(raw: unknown): CollectionDetail {
   if (rareType) detail.rareType = rareType;
   const isDefault = cleanBool(source.isDefault);
   if (isDefault !== undefined) detail.isDefault = isDefault;
+  const isEffect = cleanBool(source.isEffect);
+  if (isEffect !== undefined) detail.isEffect = isEffect;
   const eventId = cleanInt(source.eventId);
   if (eventId !== undefined) detail.eventId = eventId;
   const alwaysOpen = cleanBool(source.alwaysOpen);
@@ -83,6 +88,20 @@ function parseId(raw: unknown): number | null {
  */
 function isPseudoMenuEntry(id: number, name: string): boolean {
   return (id === 2 || id === 3) && (name.includes("随机") || /random/i.test(name));
+}
+
+function collectionEffect(
+  kind: string,
+  id: number,
+  detail: CollectionDetail | null,
+): CollectionFrameEffect | undefined {
+  if (kind !== "frame") return undefined;
+  // Catalog V3 now carries FrameData.isEffect; the fixed ID list is a fallback for
+  // older catalog builds that do not expose the flag yet.
+  const isEffect =
+    detail?.isEffect === true ||
+    (detail?.isEffect === undefined && isKiraFrame(id));
+  return isEffect ? frameEffectUrls(id) : undefined;
 }
 
 /**
@@ -126,12 +145,14 @@ export async function getCollection(region: RegionId, kind: string): Promise<Par
         : null;
     if (detail) itemDetail.set(id, detail);
 
+    const effect = collectionEffect(kind, id, detail);
     entries.push({
       kind,
       id,
       name,
       imageUrl: collectionImageUrlWithPattern(partition.collectionPattern, config, id),
       detail,
+      ...(effect ? { effect } : {}),
       rarity: parseRarity(detail?.rareType, detail?.genre),
       isPseudo: isPseudoMenuEntry(id, name),
       isDefault: id === 1,
@@ -374,6 +395,7 @@ export async function getCollectible(
     });
   }
   const name = entry?.name || detail?.name || `#${id}`;
+  const effect = entry?.effect ?? collectionEffect(kind, id, detail);
   return {
     region,
     kind,
@@ -388,6 +410,7 @@ export async function getCollectible(
         id,
       ),
     detail,
+    ...(effect ? { effect } : {}),
     rarity: parseRarity(detail?.rareType, detail?.genre),
     isPseudo: entry?.isPseudo ?? isPseudoMenuEntry(id, name),
     isDefault: entry?.isDefault ?? id === 1,

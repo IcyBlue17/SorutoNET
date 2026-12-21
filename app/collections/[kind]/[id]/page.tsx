@@ -48,9 +48,7 @@ export default async function CollectionDetailPage({
         <ArrowLeft className="size-3.5" />
         返回列表
       </Link>
-      <div className="rounded-2xl border border-border bg-white p-4 sm:p-6">
-        <CollectionDetailView item={item} />
-      </div>
+      <CollectionDetailView item={item} />
     </div>
   );
 }

@@ -55,6 +55,8 @@ export interface CollectionDetail {
   normText?: string;
   rareType?: string;
   isDefault?: boolean;
+  /** FrameData.isEffect: the frame is drawn by the FX_Frame shader. */
+  isEffect?: boolean;
   eventId?: number;
   alwaysOpen?: boolean;
 }
@@ -74,12 +76,20 @@ export interface CollectionModule {
 
 export type TitleRarity = "normal" | "bronze" | "silver" | "gold" | "rainbow";
 
+export interface CollectionFrameEffect {
+  mask: string;
+  pattern: string;
+  ramp: string;
+}
+
 export interface CollectionEntry {
   kind: string;
   id: number;
   name: string;
   imageUrl: string | null;
   detail: CollectionDetail | null;
+  /** Present on frame entries whose FrameData.isEffect is true. */
+  effect?: CollectionFrameEffect;
   rarity: TitleRarity;
   isPseudo: boolean;
   isDefault: boolean;
