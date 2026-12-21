@@ -20,16 +20,20 @@ export const TITLE_HEIGHT = 36;
 
 /** `IMG_Title` RectTransform. */
 const RIBBON_X = 138;
-const RIBBON_Y = 112.73;
+const RIBBON_Y = 112.73126220703125;
 
 /** `UI_Title` RectMask2D RectTransform. */
 const MASK_LEFT = 150.5;
-const MASK_TOP = 111.73;
+const MASK_TOP = 111.73125076293945;
 const MASK_WIDTH = 255;
 const MASK_HEIGHT = 33;
 
 /** `UI_TitleBlock` centre (also the TMP label's vertical centre). */
-const TITLE_CENTER_Y = 129.23;
+const TITLE_CENTER_Y = 129.23125076293945;
+
+// TMP_Title01 (`m_margin`, left/top/right/bottom) serialized on both card prefabs.
+const TITLE_MARGIN_LEFT = 2.3692626953125;
+const TITLE_MARGIN_RIGHT = 7.700164794921875;
 
 const TITLE_FONT_SIZE = 14;
 const TITLE_FACE_DILATE = 0.40799999237060547;
@@ -420,12 +424,30 @@ function layoutTitle(text: string, fonts: LoadedFont[]) {
     xAdvance += glyphAdvance;
   }
 
-  // TMP_Text.CalculatePreferredValues: (int)(width * 100 + 1f) / 100f
-  const preferredWidth = Math.trunc(renderedWidth * 100 + 1) / 100;
+  // TMP_Text.CalculatePreferredValues adds the serialized x/z margins before
+  // rounding: (int)((width + margin.x + margin.z) * 100 + 1f) / 100f.
+  const marginsWidth =
+    (TITLE_MARGIN_LEFT > 0 ? TITLE_MARGIN_LEFT : 0) +
+    (TITLE_MARGIN_RIGHT > 0 ? TITLE_MARGIN_RIGHT : 0);
+  const preferredWidth = Math.trunc((renderedWidth + marginsWidth) * 100 + 1) / 100;
   const scrolling = preferredWidth >= MASK_WIDTH;
-  const boxWidth = scrolling ? preferredWidth : MASK_WIDTH;
+  // CustomTextScroll.SetData sets sizeDelta.x to 255 for non-scrolling titles
+  // and to preferredWidth otherwise.
+  const rectWidth = scrolling ? preferredWidth : MASK_WIDTH;
+  // TMP line box width: ComputeMarginSize() subtracts x/z margins, then the
+  // generation pass adds 0.0001f before centering.
+  const lineWidth = rectWidth - TITLE_MARGIN_LEFT - TITLE_MARGIN_RIGHT + 0.0001;
 
-  return { runs, rawWidth, preferredWidth, scrolling, boxWidth, maxAscender, minDescender };
+  return {
+    runs,
+    rawWidth,
+    preferredWidth,
+    scrolling,
+    rectWidth,
+    lineWidth,
+    maxAscender,
+    minDescender,
+  };
 }
 
 const SQRT_2 = Math.sqrt(2);
@@ -518,13 +540,14 @@ function renderTitleRgba(
   const maskRight = maskLeft + MASK_WIDTH;
   const maskBottom = maskTop + MASK_HEIGHT;
 
-  // `CustomTextScroll.SetData` sizes the TMP rect to `width` (or the 255 mask width)
-  // and its `HorizontalLayoutGroup` is MiddleCenter, so the rect is horizontally
-  // centred on the mask block. The vertical centre is UI_TitleBlock at 129.23.
-  const boxCenterX = maskLeft + layout.boxWidth / 2;
+  // `CustomTextScroll.SetData` sizes the TMP rect to `rectWidth`; the
+  // HorizontalLayoutGroup places the first (margin-bearing) copy at the block
+  // left edge. TMP adds the left margin to the anchor and centres the line box
+  // inside the remaining marginWidth.
   const baselineY = TITLE_CENTER_Y - RIBBON_Y + (layout.maxAscender + layout.minDescender) / 2;
   const scrollOffset = options.scrollOffset ?? 0;
-  const textLeft = boxCenterX - layout.rawWidth / 2 - scrollOffset;
+  const textLeft =
+    maskLeft + TITLE_MARGIN_LEFT + (layout.lineWidth - layout.rawWidth) / 2 - scrollOffset;
 
   const faceRgbR = TITLE_FACE_COLOR[0] * TITLE_FACE_COLOR[3];
   const faceRgbG = TITLE_FACE_COLOR[1] * TITLE_FACE_COLOR[3];
@@ -631,4 +654,207 @@ export function renderTitlePng(
 ): Buffer {
   const rgba = renderTitleRgba(text, rarity, region, options);
   return encodePngRgba(TITLE_WIDTH, TITLE_HEIGHT, rgba);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Player name (`TMP_Name`)                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** `TMP_Name` RectTransform in the `UI_UserInformation` prefab: 175 × 36 at (148.5, 77.03125). */
+const NAME_BOX_X = 148.5;
+const NAME_BOX_Y = 77.03125;
+const NAME_BOX_WIDTH = 175;
+const NAME_BOX_HEIGHT = 36;
+const NAME_FONT_SIZE_BASE = 30;
+const NAME_FONT_SIZE_MIN = 18;
+const NAME_FONT_SIZE_MAX = 30;
+
+// Plain `MorisawaUDShinGoGB2022-SC-R SDF Material` / `SEGA_MaruGothicDB SDF Material` has
+// _FaceDilate = _OutlineWidth = _OutlineSoftness = 0, so TMP's GetPadding() returns 1.25.
+const NAME_PADDING = 1.25;
+const NAME_GRADIENT_SCALE = 6;
+
+/**
+ * Integer-aligned canvas region rendered to a PNG for the name label. Aligning the raster to the
+ * 1080 × 464.06 canvas pixel grid avoids browser resampling of fractional `<image>` placement.
+ */
+export const NAME_RENDER_BOX = { x: 146, y: 75, width: 180, height: 40 } as const;
+
+function measureNameAdvance(text: string, fonts: LoadedFont[], fontSize: number): number {
+  let advance = 0;
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint === 0x0a || codePoint === 0x0d) continue;
+    const resolved = resolveTmpGlyph(codePoint, fonts);
+    if (!resolved) continue;
+    const { font, glyph } = resolved;
+    const scale = (fontSize / font.meta.pointSize) * font.meta.scale;
+    advance += glyph[4] * scale;
+  }
+  return advance;
+}
+
+/**
+ * `TMP_Name` auto-sizing (`enableAutoSizing`, 18–30 pt) mirrors TMP 1.4.1's bisection loop:
+ * on overflow it halves toward the minimum in 0.05 pt steps, then grows back until the width
+ * delta is at most 0.05 pt.
+ */
+function fitNameFontSize(text: string, fonts: LoadedFont[]): number {
+  const widthLimit = NAME_BOX_WIDTH + 0.0001;
+  let fontSize = Math.min(NAME_FONT_SIZE_MAX, Math.max(NAME_FONT_SIZE_MIN, NAME_FONT_SIZE_BASE));
+  let maxFontSize = NAME_FONT_SIZE_MAX;
+  let minFontSize = NAME_FONT_SIZE_MIN;
+  let loops = 0;
+
+  while (loops <= 21) {
+    const width = measureNameAdvance(text, fonts, fontSize);
+    if (width > widthLimit) {
+      if (fontSize <= NAME_FONT_SIZE_MIN) break;
+      maxFontSize = fontSize;
+      fontSize -= Math.max((fontSize - minFontSize) / 2, 0.05);
+      fontSize = Math.floor(Math.max(fontSize, NAME_FONT_SIZE_MIN) * 20 + 0.5) / 20;
+    } else {
+      const delta = maxFontSize - minFontSize;
+      if (!(delta > 0.051 && fontSize < NAME_FONT_SIZE_MAX)) break;
+      minFontSize = fontSize;
+      fontSize += Math.max((maxFontSize - fontSize) / 2, 0.05);
+      fontSize = Math.floor(Math.min(fontSize, NAME_FONT_SIZE_MAX) * 20 + 0.5) / 20;
+    }
+    loops += 1;
+  }
+  return fontSize;
+}
+
+function layoutName(text: string, fonts: LoadedFont[], fontSize: number) {
+  const runs: GlyphRun[] = [];
+  let advance = 0;
+  let maxAscender = 0;
+  let minDescender = 0;
+  let hasMetrics = false;
+
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint === 0x0a || codePoint === 0x0d) continue;
+    const resolved = resolveTmpGlyph(codePoint, fonts);
+    if (!resolved) continue;
+    const { font, glyph, codePoint: effectiveCodePoint } = resolved;
+    const [width, height, bearingX, bearingY, glyphAdvance, rectX, rectY, rectW, rectH] = glyph;
+    const scale = (fontSize / font.meta.pointSize) * font.meta.scale;
+    const scaledAdvance = glyphAdvance * scale;
+    const whitespace = isWhitespace(effectiveCodePoint);
+
+    if (
+      !whitespace &&
+      effectiveCodePoint !== 0x200b &&
+      effectiveCodePoint !== 0x2060 &&
+      effectiveCodePoint !== 0xad &&
+      effectiveCodePoint !== 0x03
+    ) {
+      const ascender = font.meta.ascentLine * scale;
+      const descender = font.meta.descentLine * scale;
+      if (!hasMetrics) {
+        maxAscender = ascender;
+        minDescender = descender;
+        hasMetrics = true;
+      } else {
+        if (ascender > maxAscender) maxAscender = ascender;
+        if (descender < minDescender) minDescender = descender;
+      }
+      runs.push({
+        font,
+        scale,
+        width,
+        height,
+        bearingX,
+        bearingY,
+        advance: glyphAdvance,
+        offset: advance,
+        rectX,
+        rectY,
+        rectW,
+        rectH,
+        codePoint: effectiveCodePoint,
+      });
+    }
+    advance += scaledAdvance;
+  }
+
+  return { runs, advance, maxAscender, minDescender, hasMetrics };
+}
+
+function renderNameRgba(name: string, region: RegionId): Uint8Array {
+  const fonts = resolveTitleFonts(region);
+  const fontSize = fitNameFontSize(name, fonts);
+  const layout = layoutName(name, fonts, fontSize);
+  const { x: imageX, y: imageY, width: imageWidth, height: imageHeight } = NAME_RENDER_BOX;
+  const alphaBuffer = new Float32Array(imageWidth * imageHeight);
+
+  const baselineY =
+    NAME_BOX_Y +
+    NAME_BOX_HEIGHT / 2 +
+    (layout.hasMetrics ? (layout.maxAscender + layout.minDescender) / 2 : 0.38 * fontSize);
+  const baselineLocal = baselineY - imageY;
+  const textLeftLocal = NAME_BOX_X - imageX;
+  const padding = NAME_PADDING;
+
+  for (const run of layout.runs) {
+    const { font, scale } = run;
+    const cursorX = textLeftLocal + run.offset;
+    const quadLeft = cursorX + (run.bearingX - padding) * scale;
+    const quadTop = baselineLocal - (run.bearingY + padding) * scale;
+    const quadWidth = (run.width + padding * 2) * scale;
+    const quadHeight = (run.height + padding * 2) * scale;
+    const quadRight = quadLeft + quadWidth;
+    const quadBottom = quadTop + quadHeight;
+
+    const atlasW = font.meta.atlasWidth;
+    const atlasH = font.meta.atlasHeight;
+    const u0 = (run.rectX - padding) / atlasW;
+    const u1 = (run.rectX + padding + run.rectW) / atlasW;
+    const v0 = (run.rectY - padding) / atlasH;
+    const v1 = (run.rectY + padding + run.rectH) / atlasH;
+
+    // `xScale` in TMP's second UV channel is character scale; the SDF shader multiplies by
+    // `_GradientScale` and the full-screen UI canvas contributes sqrt(2) for both axes.
+    const sdfScale = scale * NAME_GRADIENT_SCALE * SQRT_2;
+
+    const xStart = Math.max(0, Math.floor(quadLeft));
+    const xEnd = Math.min(imageWidth, Math.ceil(quadRight));
+    const yStart = Math.max(0, Math.floor(quadTop));
+    const yEnd = Math.min(imageHeight, Math.ceil(quadBottom));
+
+    for (let py = yStart; py < yEnd; py++) {
+      const centerY = py + 0.5;
+      if (centerY < quadTop || centerY >= quadBottom) continue;
+      const vFrac = (centerY - quadTop) / quadHeight;
+      const v = v1 + (v0 - v1) * vFrac;
+      for (let px = xStart; px < xEnd; px++) {
+        const centerX = px + 0.5;
+        if (centerX < quadLeft || centerX >= quadRight) continue;
+        const uFrac = (centerX - quadLeft) / quadWidth;
+        const u = u0 + (u1 - u0) * uFrac;
+        const d = sampleAtlas(font, u, v);
+        // Plain SDF material: weight, outline and softness are all zero.
+        const alpha = clamp01((d - 0.5) * sdfScale + 0.5);
+        if (alpha <= 0) continue;
+        const index = py * imageWidth + px;
+        alphaBuffer[index] = alpha + alphaBuffer[index] * (1 - alpha);
+      }
+    }
+  }
+
+  const rgba = new Uint8Array(imageWidth * imageHeight * 4);
+  for (let i = 0; i < alphaBuffer.length; i++) {
+    // TMP_Name vertex colour is black; premultiplied RGB stays zero at every coverage.
+    rgba[i * 4 + 3] = clampByte(alphaBuffer[i] * 255);
+  }
+  return rgba;
+}
+
+export function renderNamePng(name: string, region: RegionId): Buffer {
+  return encodePngRgba(
+    NAME_RENDER_BOX.width,
+    NAME_RENDER_BOX.height,
+    renderNameRgba(name, region),
+  );
 }

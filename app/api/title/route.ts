@@ -39,7 +39,7 @@ async function resolveTitle(
       }
     }
   }
-  const name = (params.get("name") || "").trim().slice(0, 200) || "新人出道";
+  const name = (params.get("name") || "").trim().slice(0, 512) || "新人出道";
   return { name, rarity: parseRarity(params.get("rarity")) ?? "normal" };
 }
 

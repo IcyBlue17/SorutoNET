@@ -1,12 +1,10 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { parse, type Font, type Glyph } from "opentype.js";
-
 import { getCollectible } from "@/lib/catalog/collections";
 import { parseRegion } from "@/lib/catalog/regions";
 import { defaultFrameBackgroundUrl } from "@/lib/catalog/upstream";
-import { renderTitlePng } from "@/lib/title/render";
+import { NAME_RENDER_BOX, renderNamePng, renderTitlePng } from "@/lib/title/render";
 import type { RegionId } from "@/lib/catalog/types";
 
 export const dynamic = "force-dynamic";
@@ -42,18 +40,6 @@ const textCache = new Map<string, Promise<string | null>>();
 const localCache = new Map<string, Promise<string>>();
 const localFileCache = new Map<string, Promise<string>>();
 const rawAssetCache = new Map<string, Promise<Buffer>>();
-const fontCache = new Map<string, Promise<Font>>();
-
-type CardFonts = {
-  r: Font;
-  maru: Font;
-  liberation: Font;
-};
-
-type ResolvedGlyph = {
-  font: Font;
-  glyph: Glyph;
-};
 
 interface Patch {
   sx: number;
@@ -66,17 +52,10 @@ interface Patch {
   h: number;
 }
 
-// Geometry ported verbatim from PRiSMKit's GameUI / PlayerCard implementation:
-// every rect below is the game's `UI_UserInformation` prefab RectTransform resolved to the
-// 1080 × 464.06 upper-monitor canvas.
-const NAME_BOX = { left: 148.5, top: 77.03, width: 175, height: 36 } as const;
-const RATING_RECT = { left: 139, top: 35.33, width: 176, height: 40 } as const;
-const BAND_RECT = { left: 139, top: 70.03, width: 276, height: 48 } as const;
+// Geometry from the game's `UI_UserInformation` prefab resolved to the 1080 × 464.06 canvas.
+const RATING_RECT = { left: 139, top: 35.33125, width: 176, height: 40 } as const;
+const BAND_RECT = { left: 139, top: 70.03125, width: 276, height: 48 } as const;
 
-// TMP face metrics shared by the game's card fonts: PointSize 33 with ascent 29.04 / descent
-// -3.96 (Morisawa R), PointSize 32 with 28.16 / -3.84 (ShinGo DB) and PointSize 38 with
-// 33.44 / -4.56 (NewRodin) all place the baseline exactly 0.38 em below the midline centre.
-const MIDLINE_TO_BASELINE = (29.04 - 3.96) / 2 / 33;
 
 function clampInt(value: string | null, min: number, max: number, fallback: number): number {
   if (!value) return fallback;
@@ -177,44 +156,6 @@ function fetchImageDataUri(url: string | null | undefined): Promise<string | nul
   return pending;
 }
 
-function loadFont(rel: string): Promise<Font> {
-  let pending = fontCache.get(rel);
-  if (!pending) {
-    pending = rawAsset(rel).then((buffer) => {
-      const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
-      return parse(arrayBuffer);
-    });
-    fontCache.set(rel, pending);
-  }
-  return pending;
-}
-
-async function loadCardFonts(): Promise<CardFonts> {
-  const [r, maru, liberation] = await Promise.all([
-    loadFont("fonts/GameShinGoR.ttf"),
-    loadFont("fonts/GameMaruGothicDB.ttf"),
-    loadFont("fonts/LiberationSans.ttf"),
-  ]);
-  return { r, maru, liberation };
-}
-
-// TMP fallback chain used by `TMP_Name` / `TMP_Title`: MorisawaUDShinGoGB2022-SC-R SDF has
-// only CJK/kana; its fallback table points at SEGA_MaruGothicDB SDF (ASCII, fullwidth, symbols).
-function resolveGlyph(rune: number, fonts: CardFonts): ResolvedGlyph | null {
-  const char = String.fromCodePoint(rune);
-  for (const font of [fonts.r, fonts.maru, fonts.liberation]) {
-    const index = font.charToGlyphIndex(char);
-    if (index !== 0) {
-      return { font, glyph: font.glyphs.get(index) };
-    }
-  }
-  return null;
-}
-
-function glyphAdvance(resolved: ResolvedGlyph, fontSize: number): number {
-  return ((resolved.glyph.advanceWidth ?? 0) * fontSize) / resolved.font.unitsPerEm;
-}
-
 // The cabinet's player ID is entered through the fullwidth character set (Ａ–Ｚ, ａ–ｚ, ０–９,
 // U+3000, symbols), and TMP lays it out with the prefab's primary Morisawa R face and its
 // SEGA_MaruGothicDB fallback. Normalize halfwidth input from the API to those fullwidth forms so
@@ -232,44 +173,6 @@ function normalizePlayerName(name: string): string {
     }
   }
   return out;
-}
-
-function measureNameWidth(name: string, fontSize: number, fonts: CardFonts): number {
-  if (!name) return 0;
-  let total = 0;
-  for (const ch of name) {
-    const rune = ch.codePointAt(0) ?? 0;
-    const resolved = resolveGlyph(rune, fonts);
-    if (resolved) total += glyphAdvance(resolved, fontSize);
-  }
-  return total;
-}
-
-function fitNameSize(name: string, fonts: CardFonts): number {
-  const maxSize = 30;
-  const minSize = 18;
-  if (!name) return maxSize;
-  const width = measureNameWidth(name, maxSize, fonts);
-  if (width <= NAME_BOX.width) return maxSize;
-  return Math.max(minSize, Math.min(maxSize, (maxSize * NAME_BOX.width) / width));
-}
-
-function renderName(name: string, fonts: CardFonts): string {
-  if (!name) return "";
-  const fontSize = fitNameSize(name, fonts);
-  const centerY = NAME_BOX.height / 2;
-  const baselineY = NAME_BOX.top + centerY + fontSize * MIDLINE_TO_BASELINE;
-  let x = NAME_BOX.left;
-  const parts: string[] = [];
-  for (const ch of name) {
-    const rune = ch.codePointAt(0) ?? 0;
-    const resolved = resolveGlyph(rune, fonts);
-    if (!resolved) continue;
-    parts.push(resolved.glyph.getPath(x, baselineY, fontSize).toPathData(3));
-    x += glyphAdvance(resolved, fontSize);
-  }
-  if (parts.length === 0) return "";
-  return `<g clip-path="url(#nameClip)"><path d="${parts.join("")}" fill="#000000" fill-rule="nonzero"/></g>`;
 }
 
 // `IMG_Bg` (`UI_UPE_Name_Base_01`, 32 × 44) sliced by the game's Unity Image and drawn under
@@ -483,7 +386,7 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   const defaultFrameUri = fetchImageDataUri(defaultFrameBackgroundUrl()).then(
     (uri) => uri ?? localFile("kira-frames/default.webp"),
   );
-  const [frameUri, plateUri, iconUri, ratingPlate, bandWhite, bandGrey, goldUris, outlineUris, fonts] =
+  const [frameUri, plateUri, iconUri, ratingPlate, bandWhite, bandGrey, goldUris, outlineUris] =
     await Promise.all([
       useDefaultFrame
         ? defaultFrameUri
@@ -499,7 +402,6 @@ async function renderCard(params: URLSearchParams): Promise<string> {
       localAsset("name/UI_UPE_Name_Base_01_grey.png"),
       Promise.all(Array.from({ length: 10 }, (_, index) => localAsset(`num/gold/${index}.png`))),
       Promise.all(Array.from({ length: 10 }, (_, index) => localAsset(`num/outline/${index}.png`))),
-      loadCardFonts(),
     ]);
 
   const classUri =
@@ -520,14 +422,13 @@ async function renderCard(params: URLSearchParams): Promise<string> {
       : null;
 
   const titleText = title?.name || "新人出道";
-  const nameSvg = renderName(name, fonts);
+  const nameUri = `data:image/png;base64,${renderNamePng(name, region).toString("base64")}`;
   const titleUri = `data:image/png;base64,${renderTitlePng(titleText, title?.rarity ?? "normal", region).toString("base64")}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${Math.round(HEIGHT)}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">
 <title>${escapeXml(rawName)} — DX Rating ${rating}</title>
 <defs>
   <clipPath id="card"><rect width="${WIDTH}" height="${HEIGHT}" rx="24"/></clipPath>
-  <clipPath id="nameClip"><rect x="${NAME_BOX.left}" y="${NAME_BOX.top}" width="${NAME_BOX.width}" height="${NAME_BOX.height}"/></clipPath>
 </defs>
 <g clip-path="url(#card)">
   <rect width="${WIDTH}" height="${HEIGHT}" fill="#ececf1"/>
@@ -535,7 +436,7 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   ${imageTag(plateUri, 30, 32.03, 720, 116)}
   ${imageTag(iconUri, 38.6, 39.33, 100, 100)}
   ${renderNameBand(bandWhite, bandGrey)}
-  ${nameSvg}
+  ${imageTag(nameUri, NAME_RENDER_BOX.x, NAME_RENDER_BOX.y, NAME_RENDER_BOX.width, NAME_RENDER_BOX.height)}
   ${
     style === 1
       ? `${imageTag(ratingPlate, intlPlateLeft, intlPlateTop, intlPlateWidth, intlPlateHeight)}
@@ -543,7 +444,7 @@ async function renderCard(params: URLSearchParams): Promise<string> {
       : `${imageTag(ratingPlate, RATING_RECT.left, RATING_RECT.top, RATING_RECT.width, RATING_RECT.height)}
   ${renderRatingDigits(rating, goldUris, outlineUris)}`
   }
-  ${imageTag(titleUri, 138, 112.73, 276, 36)}
+  ${imageTag(titleUri, 138, 112.73126220703125, 276, 36)}
   ${imageTag(classUri, 309.6, 10.89, 114.8, 68.88)}
   ${imageTag(danUri, 325.08, 74.31, 85.84, 39.44)}
 </g>
