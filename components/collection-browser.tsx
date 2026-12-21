@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { CatalogImage } from "@/components/catalog-image";
 import { KiraFrameImage } from "@/components/kira-frame";
 import { DefaultFrameImage } from "@/components/default-frame";
+import { TitleImage } from "@/components/title-image";
 import { CollectionDetailView } from "@/components/collection-detail-view";
 import { DetailModal } from "@/components/detail-modal";
 import { Pagination } from "@/components/pagination";
@@ -239,7 +240,8 @@ export function CollectionBrowser({
         >
           {result.items.map((entry) => {
             const config = COLLECTION_KINDS[entry.kind];
-            const hasImage = config?.hasImage ?? false;
+            const isTitle = entry.kind === "title";
+            const hasImage = (config?.hasImage ?? false) || isTitle;
             const wideCard = entry.kind === "plate" || entry.kind === "frame";
             const isIcon = entry.kind === "icon";
             const name = entry.name || entry.detail?.name || `#${entry.id}`;
@@ -257,17 +259,37 @@ export function CollectionBrowser({
                       <div
                         className={cn(
                           "flex items-center justify-center overflow-hidden",
-                          wideCard ? "aspect-[720/200]" : "aspect-square",
+                          isTitle
+                            ? "aspect-[276/64] px-1"
+                            : wideCard
+                              ? "aspect-[720/200]"
+                              : "aspect-square",
                           isIcon && "p-2",
                         )}
                       >
                         <div
                           className={cn(
                             "flex items-center justify-center",
-                            isIcon ? "mx-auto aspect-square w-[78%]" : "h-full w-full",
+                            isTitle
+                              ? "w-full"
+                              : isIcon
+                                ? "mx-auto aspect-square w-[78%]"
+                                : "h-full w-full",
                           )}
                         >
-                          {entry.effect ? (
+                          {isTitle ? (
+                            <TitleImage
+                              name={name}
+                              rarity={entry.rarity}
+                              region={region}
+                              alt={name}
+                              sizes={
+                                wideCard
+                                  ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                  : "(max-width: 640px) 45vw, 220px"
+                              }
+                            />
+                          ) : entry.effect ? (
                             <KiraFrameImage
                               frameId={entry.id}
                               src={entry.imageUrl}
@@ -350,7 +372,7 @@ export function CollectionBrowser({
           label="收藏品详情"
           onClose={() => setSelected(null)}
         >
-          <CollectionDetailView item={selected} />
+          <CollectionDetailView item={selected} region={region} />
         </DetailModal>
       ) : null}
     </div>

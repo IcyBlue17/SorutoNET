@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingIncludes: {
     "/api/card": ["./public/card-assets/**/*", "./public/kira-frames/**/*"],
+    "/api/title": ["./public/card-assets/**/*"],
   },
   async headers() {
     return [

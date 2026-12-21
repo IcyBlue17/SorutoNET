@@ -64,7 +64,7 @@ export default async function CollectionDetailPage({
         <ArrowLeft className="size-3.5" />
         返回列表
       </Link>
-      <CollectionDetailView item={item} />
+      <CollectionDetailView item={item} region={region} />
     </div>
   );
 }

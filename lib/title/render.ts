@@ -1,0 +1,634 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { deflateSync, inflateSync } from "node:zlib";
+
+import type { RegionId, TitleRarity } from "@/lib/catalog/types";
+
+/**
+ * Pixel-exact title renderer.
+ *
+ * The game draws card titles with a 276×36 `UI_CMN_Shougou_*` ribbon sprite and a
+ * TextMeshPro SDF label (MorisawaUDShinGoGB2022-SC-R SDF with SEGA_MaruGothicDB SDF
+ * fallback in sdgb, SEGA_MaruGothicDB SDF in sdga). Everything below mirrors the
+ * game's prefab geometry, TMP text layout and the `TextMeshPro/Distance Field`
+ * shader (`SDF_UpperMonitorTitle` material) using the raw atlas alpha bytes and
+ * glyph tables extracted from `sharedassets0.assets`.
+ */
+
+export const TITLE_WIDTH = 276;
+export const TITLE_HEIGHT = 36;
+
+/** `IMG_Title` RectTransform. */
+const RIBBON_X = 138;
+const RIBBON_Y = 112.73;
+
+/** `UI_Title` RectMask2D RectTransform. */
+const MASK_LEFT = 150.5;
+const MASK_TOP = 111.73;
+const MASK_WIDTH = 255;
+const MASK_HEIGHT = 33;
+
+/** `UI_TitleBlock` centre (also the TMP label's vertical centre). */
+const TITLE_CENTER_Y = 129.23;
+
+const TITLE_FONT_SIZE = 14;
+const TITLE_FACE_DILATE = 0.40799999237060547;
+const TITLE_OUTLINE_WIDTH = 0.4269999861717224;
+const TITLE_OUTLINE_SOFTNESS = 0;
+const TITLE_GRADIENT_SCALE = 6;
+const TITLE_SCALE_RATIO_A = 0.8149958848953247;
+const TITLE_FACE_COLOR = [1, 1, 1, 1] as const;
+const TITLE_OUTLINE_COLOR = [0, 0, 0, 1] as const;
+
+// TMP 1.4.1 ShaderUtilities.GetPadding(): padding = min(1, faceDilate +
+// outlineThickness + outlineSoftness) * _GradientScale + 1.25 (extraPadding is
+// off on TMP_Title01, and the fallback material preserves these properties).
+const TITLE_PADDING = (() => {
+  const faceDilate = TITLE_FACE_DILATE * TITLE_SCALE_RATIO_A;
+  const outlineThickness = TITLE_OUTLINE_WIDTH * TITLE_SCALE_RATIO_A;
+  const outlineSoftness = TITLE_OUTLINE_SOFTNESS * TITLE_SCALE_RATIO_A;
+  const uniform = Math.min(1, faceDilate + outlineThickness + outlineSoftness);
+  return uniform * TITLE_GRADIENT_SCALE + 1.25;
+})();
+
+const RIBBON_FILES: Record<TitleRarity, string> = {
+  normal: "UI_CMN_Shougou_Normal.png",
+  bronze: "UI_CMN_Shougou_Bronze.png",
+  silver: "UI_CMN_Shougou_Silver.png",
+  gold: "UI_CMN_Shougou_Gold.png",
+  rainbow: "UI_CMN_Shougou_Rainbow.png",
+};
+
+type FontKey = "morisawa" | "maru";
+
+// sdgb's Morisawa SDF has CJK/kana and falls back to Maru for Latin/symbols;
+// sdga ships only the Maru font asset.
+const REGION_FONTS: Record<RegionId, FontKey[]> = {
+  sdgb: ["morisawa", "maru"],
+  sdga: ["maru"],
+};
+
+interface DecodedPng {
+  width: number;
+  height: number;
+  channels: number;
+  pixels: Uint8Array;
+}
+
+interface FontMeta {
+  family: string;
+  pointSize: number;
+  scale: number;
+  lineHeight: number;
+  ascentLine: number;
+  descentLine: number;
+  atlasWidth: number;
+  atlasHeight: number;
+  atlasPadding: number;
+  glyphs: Record<string, number[]>;
+  characters: Record<string, number>;
+}
+
+interface LoadedFont {
+  meta: FontMeta;
+  /** Top-down 8-bit SDF alpha atlas (width × height). */
+  atlas: Uint8Array;
+}
+
+interface LoadedRibbon {
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+}
+
+interface GlyphRun {
+  font: LoadedFont;
+  scale: number;
+  width: number;
+  height: number;
+  bearingX: number;
+  bearingY: number;
+  advance: number;
+  offset: number;
+  rectX: number;
+  rectY: number;
+  rectW: number;
+  rectH: number;
+  codePoint: number;
+}
+
+interface GlobalTitleCache {
+  fonts?: Map<FontKey, LoadedFont>;
+  ribbons?: Map<TitleRarity, LoadedRibbon>;
+}
+
+const globalCache = globalThis as unknown as { __sorutoTitleRenderer?: GlobalTitleCache };
+const cache: GlobalTitleCache = (globalCache.__sorutoTitleRenderer ??= {});
+
+function assetPath(...parts: string[]): string {
+  return path.join(process.cwd(), "public", "card-assets", ...parts);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Minimal PNG codec (no external image dependencies on the serverless runtime) */
+/* -------------------------------------------------------------------------- */
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(data: Uint8Array, start = 0, end = data.length): number {
+  let c = 0xffffffff;
+  for (let i = start; i < end; i++) c = CRC_TABLE[(c ^ data[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function decodePng(buffer: Buffer): DecodedPng {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  for (let i = 0; i < signature.length; i++) {
+    if (buffer[i] !== signature[i]) throw new Error("Invalid PNG signature");
+  }
+
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  let interlace = 0;
+  const idat: Buffer[] = [];
+  let offset = 8;
+  while (offset + 8 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.subarray(offset + 4, offset + 8).toString("ascii");
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (type === "IHDR") {
+      width = buffer.readUInt32BE(dataStart);
+      height = buffer.readUInt32BE(dataStart + 4);
+      bitDepth = buffer[dataStart + 8];
+      colorType = buffer[dataStart + 9];
+      interlace = buffer[dataStart + 12];
+    } else if (type === "IDAT") {
+      idat.push(buffer.subarray(dataStart, dataEnd));
+    } else if (type === "IEND") {
+      break;
+    }
+    offset = dataEnd + 4;
+  }
+
+  if (bitDepth !== 8 || interlace !== 0) throw new Error("Unsupported PNG format");
+  const channels = colorType === 0 ? 1 : colorType === 2 ? 3 : colorType === 6 ? 4 : 0;
+  if (channels === 0) throw new Error(`Unsupported PNG color type ${colorType}`);
+
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  if (raw.length < (stride + 1) * height) throw new Error("Truncated PNG data");
+  const pixels = new Uint8Array(stride * height);
+  const paeth = (a: number, b: number, c: number): number => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a);
+    const pb = Math.abs(p - b);
+    const pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+
+  let prevRow = 0;
+  for (let y = 0; y < height; y++) {
+    const src = y * (stride + 1);
+    const filter = raw[src];
+    const row = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const value = raw[src + 1 + x];
+      const left = x >= channels ? pixels[row + x - channels] : 0;
+      const up = y > 0 ? pixels[prevRow + x] : 0;
+      const upLeft = y > 0 && x >= channels ? pixels[prevRow + x - channels] : 0;
+      let filtered: number;
+      if (filter === 0) filtered = value;
+      else if (filter === 1) filtered = value + left;
+      else if (filter === 2) filtered = value + up;
+      else if (filter === 3) filtered = value + ((left + up) >> 1);
+      else if (filter === 4) filtered = value + paeth(left, up, upLeft);
+      else throw new Error(`Unsupported PNG filter ${filter}`);
+      pixels[row + x] = filtered & 0xff;
+    }
+    prevRow = row;
+  }
+
+  return { width, height, channels, pixels };
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const chunk = Buffer.allocUnsafe(12 + data.length);
+  chunk.writeUInt32BE(data.length, 0);
+  chunk.write(type, 4, 4, "ascii");
+  data.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk, 4, 8 + data.length), 8 + data.length);
+  return chunk;
+}
+
+function encodePngRgba(width: number, height: number, rgba: Uint8Array): Buffer {
+  const stride = width * 4;
+  const raw = Buffer.allocUnsafe((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (stride + 1)] = 0;
+    Buffer.from(rgba.buffer, rgba.byteOffset + y * stride, stride).copy(raw, y * (stride + 1) + 1);
+  }
+  const ihdr = Buffer.allocUnsafe(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", deflateSync(raw, { level: 9 })),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Game asset loading                                                          */
+/* -------------------------------------------------------------------------- */
+
+function loadFont(key: FontKey): LoadedFont {
+  cache.fonts ??= new Map();
+  const existing = cache.fonts.get(key);
+  if (existing) return existing;
+
+  const meta = JSON.parse(
+    readFileSync(assetPath("title", "fonts", `${key}.json`), "utf8"),
+  ) as FontMeta;
+  const png = decodePng(readFileSync(assetPath("title", "fonts", `${key}.png`)));
+  if (
+    png.width !== meta.atlasWidth ||
+    png.height !== meta.atlasHeight ||
+    png.channels !== 1
+  ) {
+    throw new Error(`Invalid ${key} SDF atlas`);
+  }
+  const loaded: LoadedFont = { meta, atlas: png.pixels };
+  cache.fonts.set(key, loaded);
+  return loaded;
+}
+
+function loadRibbon(rarity: TitleRarity): LoadedRibbon {
+  cache.ribbons ??= new Map();
+  const existing = cache.ribbons.get(rarity);
+  if (existing) return existing;
+
+  const png = decodePng(readFileSync(assetPath("title", RIBBON_FILES[rarity])));
+  if (
+    png.width !== TITLE_WIDTH ||
+    png.height !== TITLE_HEIGHT ||
+    png.channels !== 4
+  ) {
+    throw new Error(`Invalid title ribbon ${rarity}`);
+  }
+  const loaded: LoadedRibbon = {
+    width: png.width,
+    height: png.height,
+    rgba: png.pixels,
+  };
+  cache.ribbons.set(rarity, loaded);
+  return loaded;
+}
+
+/* -------------------------------------------------------------------------- */
+/* TMP layout + SDF shader                                                     */
+/* -------------------------------------------------------------------------- */
+
+function resolveGlyph(
+  codePoint: number,
+  fonts: LoadedFont[],
+): { font: LoadedFont; glyph: number[]; codePoint: number } | null {
+  for (const font of fonts) {
+    const glyphIndex = font.meta.characters[String(codePoint)];
+    if (glyphIndex === undefined) continue;
+    const glyph = font.meta.glyphs[String(glyphIndex)];
+    if (glyph) return { font, glyph, codePoint };
+  }
+  return null;
+}
+
+// TMP_FontAsset.ReadFontAssetDefinition() injects zero-width glyphs (0x200B /
+// 0x2060) with zero advance; TMP_Settings.missingGlyphCharacter is 0 so any
+// truly missing character is replaced with U+25A1 (found in the Maru fallback).
+const TMP_MISSING_GLYPH = 0x25a1;
+
+function resolveTmpGlyph(codePoint: number, fonts: LoadedFont[]) {
+  if (codePoint === 0x200b || codePoint === 0x2060) {
+    return { font: fonts[0], glyph: [0, 0, 0, 0, 0, 0, 0, 0, 0], codePoint };
+  }
+  return (
+    resolveGlyph(codePoint, fonts) ??
+    resolveGlyph(TMP_MISSING_GLYPH, fonts) ??
+    resolveGlyph(0x20, fonts)
+  );
+}
+
+function isWhitespace(codePoint: number): boolean {
+  return (
+    codePoint === 0x09 ||
+    codePoint === 0x0a ||
+    codePoint === 0x0b ||
+    codePoint === 0x0c ||
+    codePoint === 0x0d ||
+    codePoint === 0x20 ||
+    codePoint === 0x85 ||
+    codePoint === 0xa0 ||
+    codePoint === 0x1680 ||
+    (codePoint >= 0x2000 && codePoint <= 0x200a) ||
+    codePoint === 0x2028 ||
+    codePoint === 0x2029 ||
+    codePoint === 0x202f ||
+    codePoint === 0x205f ||
+    codePoint === 0x3000
+  );
+}
+
+function resolveTitleFonts(region: RegionId): LoadedFont[] {
+  return REGION_FONTS[region].map(loadFont);
+}
+
+function layoutTitle(text: string, fonts: LoadedFont[]) {
+  const runs: GlyphRun[] = [];
+  let xAdvance = 0;
+  let renderedWidth = 0;
+  let rawWidth = 0;
+  let maxAscender = 0;
+  let minDescender = 0;
+  let hasMetrics = false;
+
+  for (const character of text) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint === 0x0a || codePoint === 0x0d) continue;
+    const resolved = resolveTmpGlyph(codePoint, fonts);
+    if (!resolved) continue;
+    const { font, glyph } = resolved;
+    const effectiveCodePoint = resolved.codePoint;
+    const [width, height, bearingX, bearingY, advance, rectX, rectY, rectW, rectH] = glyph;
+    const scale = (TITLE_FONT_SIZE / font.meta.pointSize) * font.meta.scale;
+    const glyphAdvance = advance * scale;
+    const whitespace = isWhitespace(effectiveCodePoint);
+
+    if (
+      !whitespace &&
+      effectiveCodePoint !== 0x200b &&
+      effectiveCodePoint !== 0x2060 &&
+      effectiveCodePoint !== 0xad &&
+      effectiveCodePoint !== 0x03 &&
+      effectiveCodePoint !== 0x0a &&
+      effectiveCodePoint !== 0x0d
+    ) {
+      const textWidth = xAdvance + glyphAdvance;
+      if (textWidth > renderedWidth) renderedWidth = textWidth;
+      rawWidth = textWidth;
+      const ascender = font.meta.ascentLine * scale;
+      const descender = font.meta.descentLine * scale;
+      if (!hasMetrics) {
+        maxAscender = ascender;
+        minDescender = descender;
+        hasMetrics = true;
+      } else {
+        if (ascender > maxAscender) maxAscender = ascender;
+        if (descender < minDescender) minDescender = descender;
+      }
+      runs.push({
+        font,
+        scale,
+        width,
+        height,
+        bearingX,
+        bearingY,
+        advance,
+        offset: xAdvance,
+        rectX,
+        rectY,
+        rectW,
+        rectH,
+        codePoint: effectiveCodePoint,
+      });
+    }
+    xAdvance += glyphAdvance;
+  }
+
+  // TMP_Text.CalculatePreferredValues: (int)(width * 100 + 1f) / 100f
+  const preferredWidth = Math.trunc(renderedWidth * 100 + 1) / 100;
+  const scrolling = preferredWidth >= MASK_WIDTH;
+  const boxWidth = scrolling ? preferredWidth : MASK_WIDTH;
+
+  return { runs, rawWidth, preferredWidth, scrolling, boxWidth, maxAscender, minDescender };
+}
+
+const SQRT_2 = Math.sqrt(2);
+
+interface TmpParams {
+  scale: number;
+  alphaClip: number;
+  bias: number;
+  weight: number;
+  outline: number;
+  softness: number;
+}
+
+function tmpParams(scale: number): TmpParams {
+  const weight = TITLE_FACE_DILATE * TITLE_SCALE_RATIO_A * 0.5;
+  const outline = TITLE_OUTLINE_WIDTH * TITLE_SCALE_RATIO_A * scale;
+  const softness = TITLE_OUTLINE_SOFTNESS * TITLE_SCALE_RATIO_A * scale;
+  const alphaClip =
+    (1 - TITLE_OUTLINE_WIDTH * TITLE_SCALE_RATIO_A - TITLE_OUTLINE_SOFTNESS * TITLE_SCALE_RATIO_A) *
+      0.5 -
+    0.5 / scale -
+    weight;
+  const bias = 0.5 - weight + 0.5 / scale;
+  return { scale, alphaClip, bias, weight, outline, softness };
+}
+
+function sampleAtlas(font: LoadedFont, u: number, v: number): number {
+  const { atlasWidth: width, atlasHeight: height } = font.meta;
+  const atlas = font.atlas;
+  const tx = u * width - 0.5;
+  // The decoded PNG is stored top-down; Unity's V axis is bottom-up.
+  const ty = (1 - v) * height - 0.5;
+  const x0 = Math.floor(tx);
+  const y0 = Math.floor(ty);
+  const fx = tx - x0;
+  const fy = ty - y0;
+  const wrapX = (x: number) => ((x % width) + width) % width;
+  const wrapY = (y: number) => ((y % height) + height) % height;
+  const xa = wrapX(x0);
+  const xb = wrapX(x0 + 1);
+  const ya = wrapY(y0) * width;
+  const yb = wrapY(y0 + 1) * width;
+  const a = atlas[ya + xa] / 255;
+  const b = atlas[ya + xb] / 255;
+  const c = atlas[yb + xa] / 255;
+  const d = atlas[yb + xb] / 255;
+  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+}
+
+interface TitleRenderOptions {
+  /** Show the title as painted at scroll position 0 (game default). */
+  scrollOffset?: number;
+}
+
+function clamp01(value: number): number {
+  if (!(value > 0)) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
+function clampByte(value: number): number {
+  if (!(value > 0)) return 0;
+  if (value >= 255) return 255;
+  return Math.round(value);
+}
+
+function renderTitleRgba(
+  text: string,
+  rarity: TitleRarity,
+  region: RegionId,
+  options: TitleRenderOptions = {},
+): Uint8Array {
+  const ribbon = loadRibbon(rarity);
+  const fonts = resolveTitleFonts(region);
+  const layout = layoutTitle(text, fonts);
+
+  // Work in premultiplied RGBA so TMP's `Blend One OneMinusSrcAlpha` and the UI
+  // sprite's `Blend SrcAlpha OneMinusSrcAlpha` can be composited in the right order.
+  const fb = new Float32Array(TITLE_WIDTH * TITLE_HEIGHT * 4);
+  for (let i = 0; i < TITLE_WIDTH * TITLE_HEIGHT; i++) {
+    const a = ribbon.rgba[i * 4 + 3] / 255;
+    fb[i * 4] = (ribbon.rgba[i * 4] / 255) * a;
+    fb[i * 4 + 1] = (ribbon.rgba[i * 4 + 1] / 255) * a;
+    fb[i * 4 + 2] = (ribbon.rgba[i * 4 + 2] / 255) * a;
+    fb[i * 4 + 3] = a;
+  }
+
+  const maskLeft = MASK_LEFT - RIBBON_X;
+  const maskTop = MASK_TOP - RIBBON_Y;
+  const maskRight = maskLeft + MASK_WIDTH;
+  const maskBottom = maskTop + MASK_HEIGHT;
+
+  // `CustomTextScroll.SetData` sizes the TMP rect to `width` (or the 255 mask width)
+  // and its `HorizontalLayoutGroup` is MiddleCenter, so the rect is horizontally
+  // centred on the mask block. The vertical centre is UI_TitleBlock at 129.23.
+  const boxCenterX = maskLeft + layout.boxWidth / 2;
+  const baselineY = TITLE_CENTER_Y - RIBBON_Y + (layout.maxAscender + layout.minDescender) / 2;
+  const scrollOffset = options.scrollOffset ?? 0;
+  const textLeft = boxCenterX - layout.rawWidth / 2 - scrollOffset;
+
+  const faceRgbR = TITLE_FACE_COLOR[0] * TITLE_FACE_COLOR[3];
+  const faceRgbG = TITLE_FACE_COLOR[1] * TITLE_FACE_COLOR[3];
+  const faceRgbB = TITLE_FACE_COLOR[2] * TITLE_FACE_COLOR[3];
+  const outlineRgbR = TITLE_OUTLINE_COLOR[0] * TITLE_OUTLINE_COLOR[3];
+  const outlineRgbG = TITLE_OUTLINE_COLOR[1] * TITLE_OUTLINE_COLOR[3];
+  const outlineRgbB = TITLE_OUTLINE_COLOR[2] * TITLE_OUTLINE_COLOR[3];
+
+  for (const run of layout.runs) {
+    const { font, scale } = run;
+    const cursorX = textLeft + run.offset;
+    const padding = TITLE_PADDING;
+    const quadLeft = cursorX + (run.bearingX - padding) * scale;
+    const quadTop = baselineY - (run.bearingY + padding) * scale;
+    const quadWidth = (run.width + padding * 2) * scale;
+    const quadHeight = (run.height + padding * 2) * scale;
+    const quadRight = quadLeft + quadWidth;
+    const quadBottom = quadTop + quadHeight;
+
+    const atlasW = font.meta.atlasWidth;
+    const atlasH = font.meta.atlasHeight;
+    const u0 = (run.rectX - padding) / atlasW;
+    const u1 = (run.rectX + padding + run.rectW) / atlasW;
+    const v0 = (run.rectY - padding) / atlasH;
+    const v1 = (run.rectY + padding + run.rectH) / atlasH;
+
+    // TMP passes `xScale = character scale * lossyScale` in the second UV
+    // channel; on the 1080-wide reference canvas lossyScale is 1.
+    // `pixelSize = clipW / |UNITY_MATRIX_P2x2 * _ScreenParams| = (0.5, 0.5)`
+    // for the full-screen UI canvas, so `rsqrt(length(pixelSize)) = sqrt(2)`.
+    const sdfScale = scale * TITLE_GRADIENT_SCALE * SQRT_2;
+    const p = tmpParams(sdfScale);
+
+    const xStart = Math.max(0, Math.floor(quadLeft));
+    const xEnd = Math.min(TITLE_WIDTH, Math.ceil(quadRight));
+    const yStart = Math.max(0, Math.floor(quadTop));
+    const yEnd = Math.min(TITLE_HEIGHT, Math.ceil(quadBottom));
+
+    for (let py = yStart; py < yEnd; py++) {
+      const centerY = py + 0.5;
+      if (centerY < quadTop || centerY >= quadBottom) continue;
+      if (centerY < maskTop || centerY >= maskBottom) continue;
+      const vFrac = (centerY - quadTop) / quadHeight;
+      const v = v1 + (v0 - v1) * vFrac;
+      for (let px = xStart; px < xEnd; px++) {
+        const centerX = px + 0.5;
+        if (centerX < quadLeft || centerX >= quadRight) continue;
+        if (centerX < maskLeft || centerX >= maskRight) continue;
+        const uFrac = (centerX - quadLeft) / quadWidth;
+        const u = u0 + (u1 - u0) * uFrac;
+
+        const d = sampleAtlas(font, u, v);
+        if (d < p.alphaClip) continue;
+        const sd = (p.bias - d) * p.scale;
+        const faceAlpha = 1 - clamp01((sd - p.outline * 0.5 + p.softness * 0.5) / (1 + p.softness));
+        if (faceAlpha <= 0) continue;
+        const outlineAlpha =
+          clamp01(sd + p.outline * 0.5) * Math.sqrt(Math.min(1, p.outline));
+
+        const blendedR = faceRgbR + (outlineRgbR - faceRgbR) * outlineAlpha;
+        const blendedG = faceRgbG + (outlineRgbG - faceRgbG) * outlineAlpha;
+        const blendedB = faceRgbB + (outlineRgbB - faceRgbB) * outlineAlpha;
+        const blendedA =
+          TITLE_FACE_COLOR[3] + (TITLE_OUTLINE_COLOR[3] - TITLE_FACE_COLOR[3]) * outlineAlpha;
+        const srcR = blendedR * faceAlpha;
+        const srcG = blendedG * faceAlpha;
+        const srcB = blendedB * faceAlpha;
+        const srcA = blendedA * faceAlpha;
+
+        const idx = (py * TITLE_WIDTH + px) * 4;
+        const inv = 1 - srcA;
+        fb[idx] = srcR + fb[idx] * inv;
+        fb[idx + 1] = srcG + fb[idx + 1] * inv;
+        fb[idx + 2] = srcB + fb[idx + 2] * inv;
+        fb[idx + 3] = srcA + fb[idx + 3] * inv;
+      }
+    }
+
+  }
+
+  const out = new Uint8Array(TITLE_WIDTH * TITLE_HEIGHT * 4);
+  for (let i = 0; i < TITLE_WIDTH * TITLE_HEIGHT; i++) {
+    const a = clamp01(fb[i * 4 + 3]);
+    if (a > 0) {
+      out[i * 4] = clampByte((fb[i * 4] / a) * 255);
+      out[i * 4 + 1] = clampByte((fb[i * 4 + 1] / a) * 255);
+      out[i * 4 + 2] = clampByte((fb[i * 4 + 2] / a) * 255);
+      out[i * 4 + 3] = clampByte(a * 255);
+    } else {
+      out[i * 4] = 0;
+      out[i * 4 + 1] = 0;
+      out[i * 4 + 2] = 0;
+      out[i * 4 + 3] = 0;
+    }
+  }
+  return out;
+}
+
+export function renderTitlePng(
+  text: string,
+  rarity: TitleRarity,
+  region: RegionId,
+  options?: TitleRenderOptions,
+): Buffer {
+  const rgba = renderTitleRgba(text, rarity, region, options);
+  return encodePngRgba(TITLE_WIDTH, TITLE_HEIGHT, rgba);
+}

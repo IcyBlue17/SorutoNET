@@ -1,26 +1,31 @@
 import { CatalogImage } from "@/components/catalog-image";
 import { KiraFrameImage } from "@/components/kira-frame";
 import { DefaultFrameImage } from "@/components/default-frame";
+import { TitleImage } from "@/components/title-image";
 import { RarityBadge } from "@/components/badges";
 import { COLLECTION_KINDS, RARITY_LABELS } from "@/lib/catalog/kinds";
-import type { CollectionEntry } from "@/lib/catalog/types";
+import type { CollectionEntry, RegionId } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
 interface CollectionDetailViewProps {
   item: CollectionEntry;
+  region: RegionId;
 }
 
 /** Shared collection detail body used by the modal and the deep-link page. */
-export function CollectionDetailView({ item }: CollectionDetailViewProps) {
+export function CollectionDetailView({ item, region }: CollectionDetailViewProps) {
   const config = COLLECTION_KINDS[item.kind];
   const label = config?.label ?? item.kind;
   const detail = item.detail;
   const name = item.name || detail?.name || `#${item.id}`;
   const wide = item.kind === "plate" || item.kind === "frame";
   const isIcon = item.kind === "icon";
+  const isTitle = item.kind === "title";
   const isKira = item.kind === "frame" && Boolean(item.effect);
   const isDefaultFrame = item.kind === "frame" && Boolean(item.defaultBackground);
-  const hasImage = Boolean(isKira || isDefaultFrame || (config?.hasImage && item.imageUrl));
+  const hasImage = Boolean(
+    isTitle || isKira || isDefaultFrame || (config?.hasImage && item.imageUrl),
+  );
 
   const rows: Array<[string, string]> = [];
   rows.push(["ID", String(item.id)]);
@@ -38,16 +43,37 @@ export function CollectionDetailView({ item }: CollectionDetailViewProps) {
     <div
       className={cn(
         "shrink-0 overflow-hidden",
-        wide ? "w-full" : isIcon ? "mx-auto w-36 sm:mx-0" : "mx-auto w-40 sm:mx-0",
+        isTitle
+          ? "w-full sm:w-72"
+          : wide
+            ? "w-full"
+            : isIcon
+              ? "mx-auto w-36 sm:mx-0"
+              : "mx-auto w-40 sm:mx-0",
       )}
     >
       <div
         className={cn(
           "flex items-center justify-center",
-          item.kind === "frame" ? "aspect-[1080/452]" : wide ? "aspect-[720/200]" : "aspect-square",
+          isTitle
+            ? "aspect-[276/36]"
+            : item.kind === "frame"
+              ? "aspect-[1080/452]"
+              : wide
+                ? "aspect-[720/200]"
+                : "aspect-square",
         )}
       >
-        {isKira && item.effect ? (
+        {isTitle ? (
+          <TitleImage
+            name={name}
+            rarity={item.rarity}
+            region={region}
+            alt={name}
+            loading="eager"
+            sizes="288px"
+          />
+        ) : isKira && item.effect ? (
           <KiraFrameImage
             frameId={item.id}
             src={item.imageUrl}
@@ -78,7 +104,6 @@ export function CollectionDetailView({ item }: CollectionDetailViewProps) {
       <div className="space-y-2">
         {item.rarity !== "normal" ? <RarityBadge rarity={item.rarity} /> : null}
         <p className="text-base font-medium break-words">{name}</p>
-        <p className="text-xs text-muted-foreground">称号为纯文字</p>
       </div>
     </div>
   );

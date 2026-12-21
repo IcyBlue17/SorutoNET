@@ -6,7 +6,8 @@ import { parse, type Font, type Glyph } from "opentype.js";
 import { getCollectible } from "@/lib/catalog/collections";
 import { parseRegion } from "@/lib/catalog/regions";
 import { defaultFrameBackgroundUrl } from "@/lib/catalog/upstream";
-import type { RegionId, TitleRarity } from "@/lib/catalog/types";
+import { renderTitlePng } from "@/lib/title/render";
+import type { RegionId } from "@/lib/catalog/types";
 
 export const dynamic = "force-dynamic";
 
@@ -28,13 +29,14 @@ const RATING_PLATES: ReadonlyArray<[number, number]> = [
   [0, 1],
 ];
 
-const TITLE_RIBBONS: Record<TitleRarity, string> = {
-  normal: "Normal",
-  bronze: "Bronze",
-  silver: "Silver",
-  gold: "Gold",
-  rainbow: "Rainbow",
-};
+type CardStyle = 1 | 2;
+
+const INTL_RATING_THRESHOLDS = [
+  16750, 16500, 16250, 16000, 15750, 15500, 15250, 15000, 14750, 14500, 14250, 14000, 13000,
+  12000, 10000, 7000, 4000, 2000, 1000, 0,
+] as const;
+const INTL_CLASS_OVERRIDES = new Set([25]);
+const INTL_DANI_OVERRIDES = new Set([0]);
 
 const textCache = new Map<string, Promise<string | null>>();
 const localCache = new Map<string, Promise<string>>();
@@ -68,11 +70,6 @@ interface Patch {
 // every rect below is the game's `UI_UserInformation` prefab RectTransform resolved to the
 // 1080 × 464.06 upper-monitor canvas.
 const NAME_BOX = { left: 148.5, top: 77.03, width: 175, height: 36 } as const;
-const TITLE_MASK = { left: 150.5, top: 111.73, width: 255, height: 33 } as const;
-const TITLE_CENTER_Y = 129.23;
-const TITLE_FONT_SIZE = 14;
-const TITLE_OUTLINE_OUTER = 0.64;
-const TITLE_FACE_DILATE = 0.2;
 const RATING_RECT = { left: 139, top: 35.33, width: 176, height: 40 } as const;
 const BAND_RECT = { left: 139, top: 70.03, width: 276, height: 48 } as const;
 
@@ -110,6 +107,18 @@ function fmt(value: number): string {
 
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
+}
+
+function parseCardStyle(params: URLSearchParams): CardStyle {
+  const raw = params.get("style") ?? params.get("样式");
+  return raw === "2" ? 2 : 1;
+}
+
+function intlRatingThreshold(rating: number): number {
+  for (const threshold of INTL_RATING_THRESHOLDS) {
+    if (rating >= threshold) return threshold;
+  }
+  return 0;
 }
 
 function ratingPlateIndex(rating: number): number {
@@ -263,44 +272,6 @@ function renderName(name: string, fonts: CardFonts): string {
   return `<g clip-path="url(#nameClip)"><path d="${parts.join("")}" fill="#000000" fill-rule="nonzero"/></g>`;
 }
 
-function measureTitleWidth(text: string, fontSize: number, fonts: CardFonts): number {
-  let width = 0;
-  for (const ch of text) {
-    const rune = ch.codePointAt(0) ?? 0;
-    const resolved = resolveGlyph(rune, fonts);
-    if (resolved) width += glyphAdvance(resolved, fontSize);
-  }
-  return width;
-}
-
-function renderTitle(text: string, fonts: CardFonts): string {
-  if (!text) return "";
-  const fontSize = TITLE_FONT_SIZE;
-  const width = measureTitleWidth(text, fontSize, fonts);
-  const scrolling = width > TITLE_MASK.width;
-  const box = scrolling ? width : TITLE_MASK.width;
-  const firstLeft = (box - width) / 2;
-  let x = TITLE_MASK.left + firstLeft;
-  const baselineY = TITLE_CENTER_Y + fontSize * MIDLINE_TO_BASELINE;
-  const parts: string[] = [];
-  for (const ch of text) {
-    const rune = ch.codePointAt(0) ?? 0;
-    const resolved = resolveGlyph(rune, fonts);
-    if (!resolved) continue;
-    parts.push(resolved.glyph.getPath(x, baselineY, fontSize).toPathData(3));
-    x += glyphAdvance(resolved, fontSize);
-  }
-  if (parts.length === 0) return "";
-  const d = parts.join("");
-  const outlineWidth = TITLE_OUTLINE_OUTER * 2;
-  const faceDilate = TITLE_FACE_DILATE * 2;
-  return `<g clip-path="url(#titleClip)">
-    <path d="${d}" fill="none" stroke="#000000" stroke-width="${fmt(outlineWidth)}" stroke-linejoin="round"/>
-    <path d="${d}" fill="none" stroke="#ffffff" stroke-width="${fmt(faceDilate)}" stroke-linejoin="round"/>
-    <path d="${d}" fill="#ffffff" fill-rule="nonzero"/>
-  </g>`;
-}
-
 // `IMG_Bg` (`UI_UPE_Name_Base_01`, 32 × 44) sliced by the game's Unity Image and drawn under
 // its `Outline`: #9E9E9E at ±1 px, then the white face. Matches PRiSMKit `_NameBandPainter`.
 function bandPatches(): Patch[] {
@@ -419,6 +390,53 @@ function renderRatingDigits(rating: number, goldUris: string[], outlineUris: str
   return parts.join("");
 }
 
+function renderIntlRatingDigits(
+  rating: number,
+  goldUris: string[],
+  outlineUris: string[],
+  plateLeft: number,
+  plateTop: number,
+  plateWidth: number,
+  plateHeight: number,
+  srcHeight: number,
+): string {
+  const digits = String(Math.max(0, Math.min(99999, rating))).padStart(5, " ");
+  const cells: Array<[number, number]> = [];
+  for (let i = 0; i < 5 && i < digits.length; i++) {
+    const index = RATING_DIGIT_CHARS.indexOf(digits[i]);
+    if (index >= 0 && index < 10) cells.push([i, index]);
+  }
+  if (cells.length === 0) return "";
+  const cellCenters = [337, 390, 443, 495, 548];
+  const scaleX = plateWidth / 664;
+  const scaleY = plateHeight / srcHeight;
+  const digitHeight = ((76 * plateHeight) / srcHeight) * 0.92;
+  const digitWidth = digitHeight * (34 / 40);
+  const outlineDistance = 0.7;
+  const rect = (cell: number) => ({
+    x: plateLeft + cellCenters[cell] * scaleX - digitWidth / 2,
+    y: plateTop + (srcHeight / 2) * scaleY - digitHeight / 2,
+  });
+  const parts: string[] = [];
+  const shifts: Array<[number, number]> = [
+    [outlineDistance, outlineDistance],
+    [outlineDistance, -outlineDistance],
+    [-outlineDistance, outlineDistance],
+    [-outlineDistance, -outlineDistance],
+  ];
+  for (const [dx, dy] of shifts) {
+    for (const [cell, index] of cells) {
+      const r = rect(cell);
+      parts.push(imageTag(outlineUris[index], r.x + dx, r.y + dy, digitWidth, digitHeight));
+    }
+  }
+  for (const [cell, index] of cells) {
+    const r = rect(cell);
+    parts.push(imageTag(goldUris[index], r.x, r.y, digitWidth, digitHeight));
+  }
+  return parts.join("");
+}
+
 async function safeCollectible(region: RegionId, kind: string, id: number) {
   try {
     return await getCollectible(region, kind, id);
@@ -445,6 +463,14 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   const titleId = clampInt(params.get("title") ?? params.get("trophy"), 0, 999999, 1);
   const classRank = optionalInt(params.get("class"), 0, 25);
   const dan = optionalInt(params.get("dan") ?? params.get("course"), 0, 23);
+  const style = parseCardStyle(params);
+
+  const intlThreshold = style === 1 ? intlRatingThreshold(rating) : 0;
+  const intlSrcHeight = intlThreshold >= 14000 ? 130 : 128;
+  const intlPlateWidth = RATING_RECT.width;
+  const intlPlateHeight = (intlPlateWidth * intlSrcHeight) / 664;
+  const intlPlateLeft = RATING_RECT.left;
+  const intlPlateTop = RATING_RECT.top + (RATING_RECT.height - intlPlateHeight) / 2;
 
   const [icon, plate, frame, title] = await Promise.all([
     safeCollectible(region, "icon", iconId),
@@ -457,15 +483,18 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   const defaultFrameUri = fetchImageDataUri(defaultFrameBackgroundUrl()).then(
     (uri) => uri ?? localFile("kira-frames/default.webp"),
   );
-  const [frameUri, plateUri, iconUri, ratingPlate, titleRibbon, bandWhite, bandGrey, goldUris, outlineUris, fonts] =
+  const [frameUri, plateUri, iconUri, ratingPlate, bandWhite, bandGrey, goldUris, outlineUris, fonts] =
     await Promise.all([
       useDefaultFrame
         ? defaultFrameUri
         : fetchImageDataUri(frame.imageUrl).then((uri) => uri ?? defaultFrameUri),
       fetchImageDataUri(plate?.imageUrl),
       fetchImageDataUri(icon?.imageUrl),
-      localAsset(`rate/UI_CMN_DXRating_S_${pad2(ratingPlateIndex(rating))}.png`),
-      localAsset(`title/UI_CMN_Shougou_${TITLE_RIBBONS[title?.rarity ?? "normal"]}.png`),
+      localAsset(
+        style === 1
+          ? `intl/rate/${intlThreshold}.png`
+          : `rate/UI_CMN_DXRating_S_${pad2(ratingPlateIndex(rating))}.png`,
+      ),
       localAsset("name/UI_UPE_Name_Base_01.png"),
       localAsset("name/UI_UPE_Name_Base_01_grey.png"),
       Promise.all(Array.from({ length: 10 }, (_, index) => localAsset(`num/gold/${index}.png`))),
@@ -474,20 +503,31 @@ async function renderCard(params: URLSearchParams): Promise<string> {
     ]);
 
   const classUri =
-    classRank !== null ? await localAsset(`class/UI_CMN_Class_S_${pad2(classRank)}.png`) : null;
+    classRank !== null
+      ? await localAsset(
+          style === 1 && INTL_CLASS_OVERRIDES.has(classRank)
+            ? `intl/class/UI_CMN_Class_S_${pad2(classRank)}.png`
+            : `class/UI_CMN_Class_S_${pad2(classRank)}.png`,
+        )
+      : null;
   const danUri =
-    dan !== null ? await localAsset(`dani/UI_DNM_DaniPlate_${pad2(dan)}.png`) : null;
+    dan !== null
+      ? await localAsset(
+          style === 1 && INTL_DANI_OVERRIDES.has(dan)
+            ? `intl/dani/UI_DNM_DaniPlate_${pad2(dan)}.png`
+            : `dani/UI_DNM_DaniPlate_${pad2(dan)}.png`,
+        )
+      : null;
 
   const titleText = title?.name || "新人出道";
   const nameSvg = renderName(name, fonts);
-  const titleSvg = renderTitle(titleText, fonts);
+  const titleUri = `data:image/png;base64,${renderTitlePng(titleText, title?.rarity ?? "normal", region).toString("base64")}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${Math.round(HEIGHT)}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">
 <title>${escapeXml(rawName)} — DX Rating ${rating}</title>
 <defs>
   <clipPath id="card"><rect width="${WIDTH}" height="${HEIGHT}" rx="24"/></clipPath>
   <clipPath id="nameClip"><rect x="${NAME_BOX.left}" y="${NAME_BOX.top}" width="${NAME_BOX.width}" height="${NAME_BOX.height}"/></clipPath>
-  <clipPath id="titleClip"><rect x="${TITLE_MASK.left}" y="${TITLE_MASK.top}" width="${TITLE_MASK.width}" height="${TITLE_MASK.height}"/></clipPath>
 </defs>
 <g clip-path="url(#card)">
   <rect width="${WIDTH}" height="${HEIGHT}" fill="#ececf1"/>
@@ -496,10 +536,14 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   ${imageTag(iconUri, 38.6, 39.33, 100, 100)}
   ${renderNameBand(bandWhite, bandGrey)}
   ${nameSvg}
-  ${imageTag(ratingPlate, RATING_RECT.left, RATING_RECT.top, RATING_RECT.width, RATING_RECT.height)}
-  ${renderRatingDigits(rating, goldUris, outlineUris)}
-  ${imageTag(titleRibbon, 138, 112.73, 276, 36)}
-  ${titleSvg}
+  ${
+    style === 1
+      ? `${imageTag(ratingPlate, intlPlateLeft, intlPlateTop, intlPlateWidth, intlPlateHeight)}
+  ${renderIntlRatingDigits(rating, goldUris, outlineUris, intlPlateLeft, intlPlateTop, intlPlateWidth, intlPlateHeight, intlSrcHeight)}`
+      : `${imageTag(ratingPlate, RATING_RECT.left, RATING_RECT.top, RATING_RECT.width, RATING_RECT.height)}
+  ${renderRatingDigits(rating, goldUris, outlineUris)}`
+  }
+  ${imageTag(titleUri, 138, 112.73, 276, 36)}
   ${imageTag(classUri, 309.6, 10.89, 114.8, 68.88)}
   ${imageTag(danUri, 325.08, 74.31, 85.84, 39.44)}
 </g>

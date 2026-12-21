@@ -28,7 +28,7 @@ export function CollectionModal({ region, kind, id, onClose }: CollectionModalPr
       onClose={onClose}
     >
       {data ? (
-        <CollectionDetailView item={data} />
+        <CollectionDetailView item={data} region={region} />
       ) : error ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{error}</p>
       ) : (

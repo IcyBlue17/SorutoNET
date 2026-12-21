@@ -23,8 +23,14 @@ const endpoints = [
   {
     method: "GET",
     path: "/api/card",
-    description: "玩家名片 SVG 预览图（name / rating / icon / plate / frame / title / class / dan / region）",
-    params: ["name", "rating", "icon", "plate", "frame", "title", "class", "dan", "region"],
+    description: "玩家名片 Badge SVG 生成（玩家资料 / 收藏品 ID / 分区）",
+    params: ["name", "rating", "icon", "plate", "frame", "title", "class", "dan", "region", "style"],
+  },
+  {
+    method: "GET",
+    path: "/api/title",
+    description: "游戏原版称号绶带 PNG（称号名 / 稀有度 / 分区，或直接传称号 ID）",
+    params: ["name", "rarity", "id", "region"],
   },
   {
     method: "GET",
@@ -133,6 +139,24 @@ const endpoints = [
   },
 ];
 
+const CARD_BADGE_BASE = "https://maimaidx.app/api/card";
+const CARD_BADGE_EXAMPLE =
+  `${CARD_BADGE_BASE}?name=Player&rating=15500&icon=1&plate=1&frame=0&title=1&class=25&dan=10&region=sdgb`;
+const CARD_BADGE_MARKDOWN = `![舞萌DX 名片](${CARD_BADGE_EXAMPLE})`;
+
+const CARD_BADGE_PARAMS: ReadonlyArray<[string, string]> = [
+  ["name", "玩家昵称，默认 Player，最长 20 字符（全角字符会按游戏规则规范化）"],
+  ["rating", "DX Rating 数值，0–99999，默认 0（同时决定 Rating 底板档位与五位数字）"],
+  ["icon", "头像收藏品 ID，默认 1"],
+  ["plate", "姓名框收藏品 ID，默认 1；别名 nameplate"],
+  ["frame", "背景框收藏品 ID，默认 1；0 或 1 使用游戏原版动态默认背景；别名背景框 ID"],
+  ["title", "称号收藏品 ID，默认 1；称号文字使用游戏原版 TMP SDF 渲染，绶带取自游戏贴图；别名 trophy"],
+  ["class", "CLASS 等级 0–25，可选；不传则不显示"],
+  ["dan", "段位认定 0–23，可选；不传则不显示；别名 course"],
+  ["region", "分区：sdgb（国服，默认）或 sdga（国际服）"],
+  ["style", "素材样式：1（国际服，默认，含 16000+ 虹极与星级 Rating 框及国际服阶级/段位素材）或 2（国服）；别名 样式"],
+];
+
 export default function DocsPage() {
   return (
     <>
@@ -200,6 +224,58 @@ export default function DocsPage() {
             </TableBody>
           </Table>
         </div>
+
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-base font-semibold">玩家名片 Badge 生成</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {"GET /api/card 生成一张 1080×464 的 SVG 玩家名片，可直接作为 Markdown / HTML 图片外链使用。"}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted-foreground">示例链接</div>
+            <div className="flex items-start gap-2 rounded-xl bg-neutral-100 px-3 py-2">
+              <code className="min-w-0 flex-1 font-mono text-xs break-all text-neutral-900">
+                {CARD_BADGE_EXAMPLE}
+              </code>
+              <CopyButton value={CARD_BADGE_EXAMPLE} variant="ghost" size="icon-xs" />
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted-foreground">Markdown 嵌入</div>
+            <div className="flex items-start gap-2 rounded-xl bg-neutral-100 px-3 py-2">
+              <code className="min-w-0 flex-1 font-mono text-xs break-all text-neutral-900">
+                {CARD_BADGE_MARKDOWN}
+              </code>
+              <CopyButton value={CARD_BADGE_MARKDOWN} variant="ghost" size="icon-xs" />
+            </div>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-border bg-white">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>参数</TableHead>
+                  <TableHead>说明</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {CARD_BADGE_PARAMS.map(([name, description]) => (
+                  <TableRow key={name}>
+                    <TableCell className="font-mono text-xs whitespace-nowrap">{name}</TableCell>
+                    <TableCell className="text-sm">{description}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            {"响应类型为 image/svg+xml，缓存策略 public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800。未指定或未找到的收藏品 ID 会自动回退到默认项。"}
+          </p>
+        </section>
 
         <section className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-2xl border border-border bg-white p-4">
