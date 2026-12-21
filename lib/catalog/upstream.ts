@@ -272,7 +272,9 @@ export async function getPartition(region: RegionId): Promise<V3PartitionManifes
     throw new CatalogError(`V3 根清单缺少分区 ${key}`, { status: 404, code: "REGION_NOT_FOUND" });
   }
   return cached(`v3:partition:${key}:${entry.sha256}`, IMMUTABLE_TTL_MS, async () => {
-    const url = resolveSameOriginPath(entry.manifestPath);
+    // The manifest path is stable across releases; key the URL by hash so neither the Next.js
+    // data cache nor the CDN can pair a new root manifest with an old partition manifest.
+    const url = `${resolveSameOriginPath(entry.manifestPath)}?v=${entry.sha256}`;
     const text = await fetchText(url, { revalidate: 60, expectedSha256: entry.sha256 });
     let parsed: unknown;
     try {
