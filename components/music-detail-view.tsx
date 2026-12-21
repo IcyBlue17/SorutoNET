@@ -49,7 +49,7 @@ export function MusicDetailView({ song, region }: MusicDetailViewProps) {
   return (
     <div className="space-y-5">
       <div className="rounded-xl border border-border p-4 sm:p-5">
-        <div className="grid gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
+        <div className="grid items-start gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
           <div className="mx-auto w-40 overflow-hidden rounded-xl border border-border bg-neutral-50 sm:mx-0">
             <div className="aspect-square">
               <CatalogImage src={song.jacketUrl} alt={song.title} loading="eager" sizes="160px" />
