@@ -1,0 +1,39 @@
+"use client";
+
+import { CollectionDetailView } from "@/components/collection-detail-view";
+import { DetailModal } from "@/components/detail-modal";
+import { ModalLoading } from "@/components/modal-loading";
+import { useCatalog } from "@/lib/client/catalog-cache";
+import type { RegionId } from "@/lib/catalog/types";
+import type { CollectionDetailResult } from "@/lib/catalog/collections";
+
+interface CollectionModalProps {
+  region: RegionId;
+  kind: string;
+  id: number;
+  onClose: () => void;
+}
+
+/** Opens a collection detail modal by fetching its detail from the API (used outside the collection grid). */
+export function CollectionModal({ region, kind, id, onClose }: CollectionModalProps) {
+  const { data, error } = useCatalog<CollectionDetailResult>(
+    `/api/v1/collections/${kind}/${id}?region=${region}`,
+  );
+
+  return (
+    <DetailModal
+      key={`${region}-${kind}-${id}`}
+      className="max-w-3xl"
+      label="收藏品详情"
+      onClose={onClose}
+    >
+      {data ? (
+        <CollectionDetailView item={data} />
+      ) : error ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">{error}</p>
+      ) : (
+        <ModalLoading label="正在加载收藏品…" />
+      )}
+    </DetailModal>
+  );
+}

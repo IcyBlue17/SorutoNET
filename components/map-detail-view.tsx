@@ -11,20 +11,35 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { musicRefLabel } from "@/lib/catalog/format";
 import type { MapDetail } from "@/lib/catalog/items";
 import { regionLabel } from "@/lib/catalog/regions";
-import type { RegionId } from "@/lib/catalog/types";
+import type { MapTreasureRef, RegionId } from "@/lib/catalog/types";
+
+const COLLECTION_REF_KINDS: Record<string, string> = {
+  CharacterId: "chara",
+  NamePlate: "plate",
+  Frame: "frame",
+  Title: "title",
+  Icon: "icon",
+  Partner: "partner",
+};
 
 interface MapDetailViewProps {
   map: MapDetail;
   musicTitles: Record<number, string>;
   region: RegionId;
   onOpenMusic?: (musicId: number) => void;
+  onOpenCollection?: (kind: string, id: number) => void;
 }
 
 /** Shared map detail body used by the modal and the deep-link page. */
-export function MapDetailView({ map, musicTitles, region, onOpenMusic }: MapDetailViewProps) {
+export function MapDetailView({
+  map,
+  musicTitles,
+  region,
+  onOpenMusic,
+  onOpenCollection,
+}: MapDetailViewProps) {
   const accent = map.color?.colorDark ?? map.color?.color ?? "#9ca3af";
   const treasures = [...(map.treasures ?? [])].sort(
     (a, b) => (a.distance ?? 0) - (b.distance ?? 0),
@@ -57,6 +72,83 @@ export function MapDetailView({ map, musicTitles, region, onOpenMusic }: MapDeta
         {label}
       </Link>
     );
+
+  const refChipClass =
+    "inline-flex items-center rounded-md border border-border/60 bg-neutral-50 px-2 py-1 text-xs text-neutral-800 transition-colors hover:border-neutral-400";
+
+  const CollectionAction = ({
+    kind,
+    id,
+    label,
+  }: {
+    kind: string;
+    id: number;
+    label: string;
+  }) =>
+    onOpenCollection ? (
+      <button
+        type="button"
+        onClick={() => onOpenCollection(kind, id)}
+        className={refChipClass}
+      >
+        {label}
+      </button>
+    ) : (
+      <Link href={`/collections/${kind}/${id}${suffix}`} className={refChipClass}>
+        {label}
+      </Link>
+    );
+
+  const renderRef = (ref: MapTreasureRef, index: number) => {
+    const field = ref.field ?? "";
+    const kind = COLLECTION_REF_KINDS[field];
+    if (kind) {
+      return <CollectionAction key={index} kind={kind} id={ref.id} label={ref.str || `#${ref.id}`} />;
+    }
+    if (field === "MusicId") {
+      return (
+        <MusicAction
+          key={index}
+          musicId={ref.id}
+          label={musicLabel(ref.id, ref.str)}
+          className={refChipClass}
+        />
+      );
+    }
+    if (field === "Challenge") {
+      const musicId = Math.floor(ref.id / 10);
+      return (
+        <MusicAction
+          key={index}
+          musicId={musicId}
+          label={ref.str || musicLabel(musicId)}
+          className={refChipClass}
+        />
+      );
+    }
+    if (field === "Gate") {
+      return (
+        <Link key={index} href={`/items?tab=kaleidx&region=${region}`} className={refChipClass}>
+          {ref.str || `门 #${ref.id}`}
+        </Link>
+      );
+    }
+    if (field === "Present") {
+      return (
+        <span
+          key={index}
+          className="inline-flex items-center rounded-md border border-border/60 bg-neutral-50 px-2 py-1 text-xs text-muted-foreground"
+        >
+          {ref.str || "礼物"}
+        </span>
+      );
+    }
+    return (
+      <span key={index} className="text-xs text-muted-foreground">
+        {ref.str || `#${ref.id}`}
+      </span>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -251,8 +343,14 @@ export function MapDetailView({ map, musicTitles, region, onOpenMusic }: MapDeta
                     <TableCell className="text-xs text-muted-foreground">
                       {treasure.flag ?? "—"}
                     </TableCell>
-                    <TableCell className="max-w-65 text-xs text-muted-foreground">
-                      {refs.length > 0 ? refs.map((ref) => musicRefLabel(ref)).join(" / ") : "—"}
+                    <TableCell className="max-w-80">
+                      {refs.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {refs.map((ref, refIndex) => renderRef(ref, refIndex))}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
                     </TableCell>
                   </TableRow>
                 );
