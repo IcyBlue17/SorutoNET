@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  transpilePackages: ["@sentry/nextjs"],
   // The catalog CDN already serves WebP; load it directly instead of via Vercel image optimization.
   images: { unoptimized: true },
   experimental: {
@@ -53,4 +55,9 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: "hakuro-network-inc",
+  project: "sorutonet",
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  silent: !process.env.CI,
+});
