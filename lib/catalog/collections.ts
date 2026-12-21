@@ -2,7 +2,6 @@ import {
   COLLECTION_KINDS,
   COLLECTION_KIND_ORDER,
   collectionKindConfig,
-  pad6,
   parseRarity,
 } from "./kinds";
 import { memo } from "./memo";
@@ -210,19 +209,20 @@ export interface CollectionListResult {
   genres: { name: string; count: number }[];
 }
 
-/** Mirrors the in-app collection query: pseudo menu entries hidden by default, substring search. */
-export function queryCollection(
-  region: RegionId,
-  collection: ParsedCollection,
-  query: CollectionQuery = {},
-): CollectionListResult {
-  const config = COLLECTION_KINDS[collection.kind];
+function runCollectionQuery(
+  entries: CollectionEntry[],
+  query: CollectionQuery,
+  matchExtra: (entry: CollectionEntry, q: string) => boolean,
+): Pick<
+  CollectionListResult,
+  "total" | "filteredTotal" | "page" | "pageSize" | "totalPages" | "items"
+> {
   const includePseudo = query.includePseudo === true;
   const q = (query.q ?? "").trim().toLowerCase();
   const genre = (query.genre ?? "").trim();
   const sort = query.sort ?? "default";
 
-  let list = collection.entries.filter((entry) => includePseudo || !entry.isPseudo);
+  let list = entries.filter((entry) => includePseudo || !entry.isPseudo);
   const total = list.length;
 
   if (genre) {
@@ -232,10 +232,7 @@ export function queryCollection(
     list = list.filter((entry) => {
       if (String(entry.id).includes(q)) return true;
       if (entry.name.toLowerCase().includes(q)) return true;
-      if (entry.name === "") {
-        const detailName = collection.details.get(entry.id)?.name;
-        if (detailName && detailName.toLowerCase().includes(q)) return true;
-      }
+      if (matchExtra(entry, q)) return true;
       const detail = entry.detail;
       if (!detail) return false;
       const haystack = [
@@ -251,33 +248,52 @@ export function queryCollection(
   }
 
   if (sort === "id_asc") {
-    list = [...list].sort((a, b) => a.id - b.id);
+    list.sort((a, b) => a.id - b.id);
   } else if (sort === "id_desc") {
-    list = [...list].sort((a, b) => b.id - a.id);
+    list.sort((a, b) => b.id - a.id);
   } else if (sort === "name") {
-    list = [...list].sort(
+    list.sort(
       (a, b) =>
         a.name.localeCompare(b.name, "zh-Hans-CN") || a.id - b.id,
     );
   }
 
-  const totalPages = Math.max(1, Math.ceil(list.length / Math.max(1, query.pageSize ?? 48)));
+  const pageSize = Math.max(1, Math.min(200, Math.floor(query.pageSize ?? 48)));
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   const requestedPage = Math.max(1, Math.floor(query.page ?? 1));
   const page = Math.min(requestedPage, totalPages);
-  const rawPageSize = Math.max(1, Math.min(200, Math.floor(query.pageSize ?? 48)));
-  const start = (page - 1) * rawPageSize;
-  const items = list.slice(start, start + rawPageSize);
+  const start = (page - 1) * pageSize;
+  const items = list.slice(start, start + pageSize);
 
+  return {
+    total,
+    filteredTotal: list.length,
+    page,
+    pageSize,
+    totalPages,
+    items,
+  };
+}
+
+/** Mirrors the in-app collection query: pseudo menu entries hidden by default, substring search. */
+export function queryCollection(
+  region: RegionId,
+  collection: ParsedCollection,
+  query: CollectionQuery = {},
+): CollectionListResult {
+  const config = COLLECTION_KINDS[collection.kind];
+  const result = runCollectionQuery(collection.entries, query, (entry, q) => {
+    if (entry.name === "") {
+      const detailName = collection.details.get(entry.id)?.name;
+      return detailName ? detailName.toLowerCase().includes(q) : false;
+    }
+    return false;
+  });
   return {
     region,
     kind: collection.kind,
     label: config.label,
-    total,
-    filteredTotal: list.length,
-    page,
-    pageSize: rawPageSize,
-    totalPages,
-    items,
+    ...result,
     genres: collection.genres,
   };
 }
@@ -299,67 +315,17 @@ export async function queryAllCollections(
   const collections = await Promise.all(
     ALL_COLLECTION_KIND_ORDER.map((kind) => getCollection(region, kind)),
   );
-  const includePseudo = query.includePseudo === true;
-  const q = (query.q ?? "").trim().toLowerCase();
-  const genre = (query.genre ?? "").trim();
-  const sort = query.sort ?? "default";
-
-  let list: CollectionEntry[] = collections
-    .flatMap((collection) => collection.entries)
-    .filter((entry) => includePseudo || !entry.isPseudo);
-  const total = list.length;
-
-  if (genre) {
-    list = list.filter((entry) => entry.detail?.genre === genre);
-  }
-  if (q) {
-    list = list.filter((entry) => {
-      if (String(entry.id).includes(q)) return true;
-      if (entry.name.toLowerCase().includes(q)) return true;
-      if (entry.kind.toLowerCase().includes(q)) return true;
-      const config = COLLECTION_KINDS[entry.kind];
-      if (config && config.label.toLowerCase().includes(q)) return true;
-      const detail = entry.detail;
-      if (!detail) return false;
-      const haystack = [
-        detail.name,
-        detail.genre,
-        detail.eventName,
-        detail.releaseTagName,
-        detail.normText,
-        detail.rareType,
-      ];
-      return haystack.some((value) => value && value.toLowerCase().includes(q));
-    });
-  }
-
-  if (sort === "id_asc") {
-    list = [...list].sort((a, b) => a.id - b.id);
-  } else if (sort === "id_desc") {
-    list = [...list].sort((a, b) => b.id - a.id);
-  } else if (sort === "name") {
-    list = [...list].sort(
-      (a, b) => a.name.localeCompare(b.name, "zh-Hans-CN") || a.id - b.id,
-    );
-  }
-
-  const pageSize = Math.max(1, Math.min(200, Math.floor(query.pageSize ?? 48)));
-  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
-  const requestedPage = Math.max(1, Math.floor(query.page ?? 1));
-  const page = Math.min(requestedPage, totalPages);
-  const start = (page - 1) * pageSize;
-  const items = list.slice(start, start + pageSize);
-
+  const entries = collections.flatMap((collection) => collection.entries);
+  const result = runCollectionQuery(entries, query, (entry, q) => {
+    if (entry.kind.toLowerCase().includes(q)) return true;
+    const config = COLLECTION_KINDS[entry.kind];
+    return config ? config.label.toLowerCase().includes(q) : false;
+  });
   return {
     region,
     kind: "all",
     label: "全部",
-    total,
-    filteredTotal: list.length,
-    page,
-    pageSize,
-    totalPages,
-    items,
+    ...result,
     genres: [],
   };
 }
@@ -467,5 +433,3 @@ export async function collectionsSummary(region: RegionId): Promise<CollectionKi
   );
   return results;
 }
-
-export { pad6 };

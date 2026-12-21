@@ -104,11 +104,6 @@ export function prefetchCatalog(path: string): void {
   void loadCatalog(path).catch(() => {});
 }
 
-export function peekCatalog<T>(path: string): T | undefined {
-  const entry = entries.get(path);
-  return entry?.status === "success" ? (entry.data as T) : undefined;
-}
-
 export function useCatalog<T>(path: string | null): {
   data: T | undefined;
   loading: boolean;

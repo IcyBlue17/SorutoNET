@@ -229,7 +229,7 @@ class KiraRenderer {
       canvas,
       ctx,
       sources,
-      visible: true,
+      visible: typeof IntersectionObserver !== "function",
       drawn: false,
       onFirstFrame,
       observer: null,

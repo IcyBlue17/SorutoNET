@@ -44,7 +44,7 @@ export function CatalogImage({
 
   return (
     <span className={cn("relative block h-full w-full overflow-hidden", className)}>
-      {!loaded ? <span aria-hidden className="shimmer absolute inset-0" /> : null}
+      {!loaded ? <span aria-hidden className="img-shimmer absolute inset-0" /> : null}
       <Image
         ref={(img) => {
           if (img?.complete && img.naturalWidth > 0) setLoadedSrc(src);

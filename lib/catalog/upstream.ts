@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { COLLECTION_KINDS, pad6, type CollectionKindConfig } from "./kinds";
+import { pad6, type CollectionKindConfig } from "./kinds";
 import { regionConfig } from "./regions";
 import type {
   RegionId,
@@ -130,12 +130,6 @@ export function frameEffectUrls(id: number): {
 /** Shared-media URL of the default blank-frame background (UI_CMN_SubBG_Game). */
 export function defaultFrameBackgroundUrl(): string {
   return `${UPSTREAM_BASE}/v3/media/frame/UI_CMN_SubBG_Game.webp`;
-}
-
-export function collectionImageUrl(kindName: string, id: number, pattern?: string | null): string | null {
-  const kind = COLLECTION_KINDS[kindName];
-  if (!kind) return null;
-  return collectionImageUrlWithPattern(pattern, kind, id);
 }
 
 /** Jacket WebP URL: `song.jacket` when same-origin, else the manifest pattern / shared pool. */
@@ -338,18 +332,6 @@ export async function getModule<T>(region: RegionId, moduleName: string): Promis
       });
     }
   });
-}
-
-export async function getModuleWithMeta<T>(
-  region: RegionId,
-  moduleName: string,
-): Promise<{ data: T; spec: V3ModuleSpec; partition: V3PartitionManifest }> {
-  const [partition, spec, data] = await Promise.all([
-    getPartition(region),
-    getModuleSpec(region, moduleName),
-    getModule<T>(region, moduleName),
-  ]);
-  return { data, spec, partition };
 }
 
 export async function catalogSummary(region: RegionId) {

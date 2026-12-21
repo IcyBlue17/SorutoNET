@@ -671,15 +671,3 @@ export async function getSong(region: RegionId, id: number): Promise<SongDetail>
   }
   throw new CatalogError(`未找到乐曲 #${id}`, { status: 404, code: "NOT_FOUND" });
 }
-
-export async function getMusicModulesMeta(region: RegionId) {
-  const partition = await getPartition(region);
-  const find = (name: string) => partition.modules[name] ?? null;
-  return {
-    music: find("music"),
-    aliases: find("aliases"),
-    charts: find("charts"),
-  };
-}
-
-export { difficultySortKey };

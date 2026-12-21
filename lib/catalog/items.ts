@@ -5,7 +5,6 @@ import type {
   KaleidxModule,
   MapEntry,
   MapsModule,
-  MusicRef,
   RefTableModule,
   RegionId,
   TicketEntry,
@@ -217,10 +216,6 @@ export async function getRefTable(
     count: items.length,
     items,
   };
-}
-
-export function musicRefLabel(ref: MusicRef): string {
-  return ref.name ? `${ref.name}` : `#${ref.id}`;
 }
 
 export interface ItemsSummary {

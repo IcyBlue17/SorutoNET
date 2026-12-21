@@ -7,8 +7,6 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 
 import { SiteHeader } from "@/components/site-header";
 import pkg from "../package.json";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -88,34 +86,31 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <link rel="preconnect" href="https://cdn.maimaidx.app" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://cdn.maimaidx.app" />
+        <link rel="preconnect" href="https://cdn.maimaidx.app" />
       </head>
       <body className="flex min-h-full flex-col">
-        <TooltipProvider>
-          <Suspense fallback={<div className="h-14 border-b border-border" />}>
-            <SiteHeader />
-          </Suspense>
-          <main className="flex-1">{children}</main>
-          <footer className="border-t border-border/60 font-mono text-[11px] text-muted-foreground">
-            <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
-              <span className="inline-flex items-center gap-1.5">
-                <VercelIcon />
-                {deployEnv} /
-                <GitBranch aria-hidden className="size-3" />
-                {commit}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <NextIcon />
-                Next.JS {NEXT_VERSION} /
-                <NodeIcon />
-                Node {NODE_VERSION}
-              </span>
-            </div>
-          </footer>
-          <Toaster position="bottom-right" />
-          <Analytics />
-          <SpeedInsights />
-        </TooltipProvider>
+        <Suspense fallback={<div className="h-14 border-b border-border" />}>
+          <SiteHeader />
+        </Suspense>
+        <main className="flex-1">{children}</main>
+        <footer className="border-t border-border/60 font-mono text-[11px] text-muted-foreground">
+          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <span className="inline-flex items-center gap-1.5">
+              <VercelIcon />
+              {deployEnv} /
+              <GitBranch aria-hidden className="size-3" />
+              {commit}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <NextIcon />
+              Next.JS {NEXT_VERSION} /
+              <NodeIcon />
+              Node {NODE_VERSION}
+            </span>
+          </div>
+        </footer>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

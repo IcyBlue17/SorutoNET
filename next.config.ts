@@ -1,25 +1,9 @@
 import type { NextConfig } from "next";
 
-const upstreamBase = process.env.CATALOG_V3_BASE_URL || "https://cdn.maimaidx.app";
-const upstreamHosts = new Set(["cdn.maimaidx.app", "prism-catalog.naominet.cv"]);
-try {
-  upstreamHosts.add(new URL(upstreamBase).hostname);
-} catch {
-  // keep defaults when the env override is malformed
-}
-
-const remotePatterns = [...upstreamHosts].map((hostname) => ({
-  protocol: "https" as const,
-  hostname,
-}));
-
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  images: {
-    remotePatterns,
-    formats: ["image/avif", "image/webp"],
-    minimumCacheTTL: 2592000,
-  },
+  // The catalog CDN already serves WebP; load it directly instead of via Vercel image optimization.
+  images: { unoptimized: true },
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },

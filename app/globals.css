@@ -119,11 +119,11 @@
 }
 
 /* Shimmer placeholder for images while they load. */
-.shimmer {
+.img-shimmer {
   overflow: hidden;
   background-color: var(--muted);
 }
-.shimmer::after {
+.img-shimmer::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -134,9 +134,9 @@
     color-mix(in oklab, var(--background) 75%, transparent) 50%,
     transparent 100%
   );
-  animation: shimmer 1.6s ease-in-out infinite;
+  animation: img-shimmer 1.6s ease-in-out infinite;
 }
-@keyframes shimmer {
+@keyframes img-shimmer {
   100% {
     transform: translateX(100%);
   }
