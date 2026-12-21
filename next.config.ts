@@ -1,19 +1,17 @@
 import type { NextConfig } from "next";
 
-const upstreamBase = process.env.CATALOG_V3_BASE_URL || "https://prism-catalog.naominet.cv";
-let upstreamHost = "prism-catalog.naominet.cv";
+const upstreamBase = process.env.CATALOG_V3_BASE_URL || "https://cdn.maimaidx.app";
+const upstreamHosts = new Set(["cdn.maimaidx.app", "prism-catalog.naominet.cv"]);
 try {
-  upstreamHost = new URL(upstreamBase).hostname;
+  upstreamHosts.add(new URL(upstreamBase).hostname);
 } catch {
-  upstreamHost = "prism-catalog.naominet.cv";
+  // keep defaults when the env override is malformed
 }
 
-const remotePatterns = [
-  { protocol: "https" as const, hostname: upstreamHost },
-  ...(upstreamHost !== "prism-catalog.naominet.cv"
-    ? [{ protocol: "https" as const, hostname: "prism-catalog.naominet.cv" }]
-    : []),
-];
+const remotePatterns = [...upstreamHosts].map((hostname) => ({
+  protocol: "https" as const,
+  hostname,
+}));
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,

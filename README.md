@@ -4,7 +4,7 @@
 
 - 框架：Next.js 16（App Router + Route Handlers）+ TypeScript + Tailwind CSS 4 + shadcn/ui
 - 部署目标：Vercel（项目名 **SorutoNET**，包名 `sorutonet`）
-- 数据源：`https://prism-catalog.naominet.cv/v3/`（可通过 `CATALOG_V3_BASE_URL` 覆盖）
+- 数据源：`https://cdn.maimaidx.app/v3/`（可通过 `CATALOG_V3_BASE_URL` 覆盖）
 - 分区：`sdgb`（国服）、`sdga`（国际服），页面右上角一键切换
 
 ## 功能
@@ -80,7 +80,7 @@ npm start
 可选环境变量：
 
 ```bash
-CATALOG_V3_BASE_URL=https://prism-catalog.naominet.cv
+CATALOG_V3_BASE_URL=https://cdn.maimaidx.app
 ```
 
 ## 部署到 Vercel
