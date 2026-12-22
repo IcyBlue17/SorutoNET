@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 
 import { MusicBrowser, MusicBrowserSkeleton } from "@/components/music-browser";
@@ -21,9 +22,12 @@ import type { CatalogInitial } from "@/lib/query";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-export const metadata: Metadata = {
-  title: "乐曲查询",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: "舞萌DX 乐曲查询",
+  description:
+    "舞萌DX（maimai DX）国服与国际服全曲库检索：按定数、等级、难度、版本、分类与别名查询乐曲谱面、物量、BPM 与曲绘。",
+  path: "/music",
+});
 
 export default function MusicPage({
   searchParams,

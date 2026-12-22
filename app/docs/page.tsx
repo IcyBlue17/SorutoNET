@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { buildPageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 
@@ -15,9 +16,12 @@ import {
 import { COLLECTION_KINDS } from "@/lib/catalog/kinds";
 import { REF_TABLES } from "@/lib/catalog/items";
 
-export const metadata: Metadata = {
-  title: "API",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: "舞萌DX 开放 API 与名片 Badge 文档",
+  description:
+    "SorutoNET 舞萌DX（maimai DX）公开 REST API 文档与玩家名片 SVG Badge、称号绶带生成接口使用说明。",
+  path: "/docs",
+});
 
 const endpoints = [
   {

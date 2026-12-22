@@ -1,6 +1,10 @@
 import type { MetadataRoute } from "next";
 
-const BASE_URL = "https://maimaidx.app";
+import { getMaps } from "@/lib/catalog/items";
+import { getMusicCatalog } from "@/lib/catalog/music";
+import { SITE_URL } from "@/lib/seo";
+
+export const revalidate = 86400;
 
 const STATIC_PATHS = [
   { path: "", priority: 1, changeFrequency: "daily" as const },
@@ -13,12 +17,43 @@ const STATIC_PATHS = [
   { path: "/docs", priority: 0.5, changeFrequency: "monthly" as const },
 ];
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const lastModified = new Date();
-  return STATIC_PATHS.map(({ path, priority, changeFrequency }) => ({
-    url: `${BASE_URL}${path}`,
-    lastModified,
-    changeFrequency,
-    priority,
-  }));
+  const entries: MetadataRoute.Sitemap = STATIC_PATHS.map(
+    ({ path, priority, changeFrequency }) => ({
+      url: `${SITE_URL}${path}`,
+      lastModified,
+      changeFrequency,
+      priority,
+    }),
+  );
+
+  const [songs, maps] = await Promise.allSettled([
+    getMusicCatalog("sdgb"),
+    getMaps("sdgb"),
+  ]);
+
+  if (songs.status === "fulfilled") {
+    for (const song of songs.value.songs) {
+      entries.push({
+        url: `${SITE_URL}/music/${song.musicId}`,
+        lastModified,
+        changeFrequency: "monthly",
+        priority: 0.7,
+      });
+    }
+  }
+
+  if (maps.status === "fulfilled") {
+    for (const map of maps.value) {
+      entries.push({
+        url: `${SITE_URL}/items/maps/${map.id}`,
+        lastModified,
+        changeFrequency: "monthly",
+        priority: 0.6,
+      });
+    }
+  }
+
+  return entries;
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { buildPageMetadata, SITE_DEFAULT_TITLE } from "@/lib/seo";
+
 import { CollectionBrowser, CollectionBrowserSkeleton } from "@/components/collection-browser";
 import { listCollectibles, queryAllCollections } from "@/lib/catalog/collections";
 import type { CollectionListResult } from "@/lib/catalog/collections";
@@ -16,9 +18,13 @@ import type { CatalogInitial } from "@/lib/query";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-export const metadata: Metadata = {
-  title: "收藏品查询",
-};
+export const metadata: Metadata = buildPageMetadata({
+  title: SITE_DEFAULT_TITLE,
+  absoluteTitle: true,
+  description:
+    "舞萌DX（maimai DX）国服与国际服全量收藏品在线查询：头像、姓名框、背景框、称号、旅行伙伴与搭档，支持关键词搜索、分类筛选与高清预览。",
+  path: "/",
+});
 
 export default function HomePage({
   searchParams,

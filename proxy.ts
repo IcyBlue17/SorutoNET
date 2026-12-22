@@ -21,6 +21,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|sentry-tunnel|_next/static|_next/image|default-frame|kira-frames|card-assets|robots\\.txt|sitemap\\.xml|favicon\\.ico|icon\\.png|apple-icon\\.png|dex\\.webp|.*\\.(?:webp|png|jpe?g|gif|svg|ico|json|woff2?|ttf|otf|mp3|ogg|css|js|map)$).*)",
+    "/((?!api|sentry-tunnel|_next/static|_next/image|default-frame|kira-frames|card-assets|robots\\.txt|sitemap\\.xml|favicon\\.ico|icon\\.png|apple-icon\\.png|manifest\\.webmanifest|opengraph-image|twitter-image|dex\\.webp|.*\\.(?:webp|png|jpe?g|gif|svg|ico|json|woff2?|ttf|otf|mp3|ogg|css|js|map)$).*)",
   ],
 };
