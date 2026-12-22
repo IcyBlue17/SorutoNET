@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
+    "@scalar/api-reference-react": "^0.9.107",
     "@sentry/bun": "11.29.0",
     "@sentry/nextjs": "11.29.0",
     "@vercel/analytics": "^2.0.1",

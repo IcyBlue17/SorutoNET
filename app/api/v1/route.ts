@@ -18,6 +18,7 @@ export async function GET() {
       description: config.description,
     })),
     endpoints: {
+      openapi: "/api/openapi.json",
       regions: "/api/v1/regions",
       manifest: "/api/v1/manifest?region=sdgb",
       collections: "/api/v1/collections?region=sdgb&kind=plate&q=&genre=&sort=&page=1&pageSize=48",
