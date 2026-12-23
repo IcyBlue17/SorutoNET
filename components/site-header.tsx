@@ -41,6 +41,12 @@ const NAV_ITEMS = [
     },
   },
   {
+    href: "/badge",
+    label: "名片",
+    match: (path: string) => path.startsWith("/badge"),
+    prefetch: null,
+  },
+  {
     href: "/docs",
     label: "API",
     match: (path: string) => path.startsWith("/docs"),
