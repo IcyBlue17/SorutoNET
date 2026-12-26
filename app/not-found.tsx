@@ -11,7 +11,7 @@ export default function NotFound() {
       </span>
       <h1 className="text-2xl font-semibold tracking-tight">页面不存在</h1>
       <p className="text-sm text-muted-foreground">
-        找不到你要查看的收藏品、乐曲或页面，可能 id 有误或该条目不在当前分区。
+        没有找到对应的收藏品、乐曲或页面，请检查链接或 ID，或切换服务器后再试。
       </p>
       <Link href="/" className={buttonVariants({ variant: "outline" })}>
         返回首页

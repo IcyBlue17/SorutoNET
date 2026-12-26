@@ -161,7 +161,7 @@ export function jacketUrlWithPattern(
 /* ------------------------------------------------------------------ */
 
 interface MemEntry {
-  value: unknown;
+  promise: Promise<unknown>;
   expiresAt: number;
 }
 
@@ -180,10 +180,14 @@ const DATA_CACHE_MAX_BYTES = 1_400_000;
 async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
   const now = Date.now();
   const hit = memCache.get(key);
-  if (hit && hit.expiresAt > now) return hit.value as T;
+  if (hit && hit.expiresAt > now) return hit.promise as Promise<T>;
 
-  const value = await loader();
-  memCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  const promise = loader().catch((error) => {
+    const current = memCache.get(key);
+    if (current && current.promise === promise) memCache.delete(key);
+    throw error;
+  });
+  memCache.set(key, { promise: promise as Promise<unknown>, expiresAt: now + ttlMs });
   if (memCache.size > 96) {
     for (const [k, entry] of memCache) {
       if (entry.expiresAt <= now) memCache.delete(k);
@@ -194,7 +198,7 @@ async function cached<T>(key: string, ttlMs: number, loader: () => Promise<T>): 
       memCache.delete(oldest);
     }
   }
-  return value;
+  return promise;
 }
 
 async function fetchText(
@@ -262,13 +266,23 @@ export function getRootManifest(): Promise<V3RootManifest> {
   });
 }
 
-export async function getPartition(region: RegionId): Promise<V3PartitionManifest> {
+async function partitionEntry(region: RegionId) {
   const root = await getRootManifest();
   const key = regionConfig(region).regionKey;
   const entry = root.regions[key];
   if (!entry) {
     throw new CatalogError(`V3 根清单缺少分区 ${key}`, { status: 404, code: "REGION_NOT_FOUND" });
   }
+  return { key, entry };
+}
+
+export async function getPartitionKey(region: RegionId): Promise<string> {
+  const { entry } = await partitionEntry(region);
+  return entry.sha256;
+}
+
+export async function getPartition(region: RegionId): Promise<V3PartitionManifest> {
+  const { key, entry } = await partitionEntry(region);
   return cached(`v3:partition:${key}:${entry.sha256}`, IMMUTABLE_TTL_MS, async () => {
     // The manifest path is stable across releases; key the URL by hash so neither the Next.js
     // data cache nor the CDN can pair a new root manifest with an old partition manifest.

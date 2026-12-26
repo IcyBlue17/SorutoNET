@@ -5,6 +5,7 @@ import { Map as MapIcon, Search } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { MapDetailModal } from "@/components/map-detail-modal";
+import { LoadError } from "@/components/load-error";
 import { TagBadge } from "@/components/badges";
 import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
 import { useReveal } from "@/lib/client/use-reveal";
@@ -19,7 +20,9 @@ interface MapsResponse {
 }
 
 export function MapsPanel({ region }: { region: RegionId }) {
-  const { data, error } = useCatalog<MapsResponse>(`/api/v1/items/maps?region=${region}&lite=1`);
+  const { data, error, retry } = useCatalog<MapsResponse>(
+    `/api/v1/items/maps?region=${region}&lite=1`,
+  );
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [selected, setSelected] = useState<MapSummary | null>(null);
@@ -62,7 +65,7 @@ export function MapsPanel({ region }: { region: RegionId }) {
       </div>
 
       {error ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">{error}</p>
+        <LoadError message={error} onRetry={retry} />
       ) : !data ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, index) => (

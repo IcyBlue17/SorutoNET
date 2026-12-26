@@ -58,7 +58,6 @@ interface Patch {
 const RATING_RECT = { left: 139, top: 35.33125, width: 176, height: 40 } as const;
 const BAND_RECT = { left: 139, top: 70.03125, width: 276, height: 48 } as const;
 
-
 function clampInt(value: string | null, min: number, max: number, fallback: number): number {
   if (!value) return fallback;
   const parsed = Number.parseInt(value, 10);
@@ -175,22 +174,32 @@ function fetchImageDataUri(
 ): Promise<string | null> {
   if (!url) return Promise.resolve(null);
   const key = options ? `${url}:${options.maxWidth ?? ""}:${options.quality ?? ""}` : url;
-  let pending = textCache.get(key);
-  if (!pending) {
-    pending = (async () => {
-      try {
-        const response = await fetch(url, { next: { revalidate: 86_400 } });
-        if (!response.ok) return null;
-        const type = response.headers.get("content-type")?.split(";")[0] || "image/webp";
-        const buffer = Buffer.from(await response.arrayBuffer());
-        return await toDataUri(buffer, type, options);
-      } catch {
-        return null;
-      }
-    })();
+  const pending = textCache.get(key);
+  if (pending) {
+    textCache.delete(key);
     textCache.set(key, pending);
+    return pending;
   }
-  return pending;
+  const created: Promise<string | null> = (async () => {
+    try {
+      const response = await fetch(url, { next: { revalidate: 86_400 } });
+      if (!response.ok) return null;
+      const type = response.headers.get("content-type")?.split(";")[0] || "image/webp";
+      const buffer = Buffer.from(await response.arrayBuffer());
+      return await toDataUri(buffer, type, options);
+    } catch {
+      return null;
+    }
+  })().then((uri) => {
+    if (uri === null && textCache.get(key) === created) textCache.delete(key);
+    return uri;
+  });
+  textCache.set(key, created);
+  if (textCache.size > 128) {
+    const oldest = textCache.keys().next().value;
+    if (oldest !== undefined) textCache.delete(oldest);
+  }
+  return created;
 }
 
 // The cabinet's player ID is entered through the fullwidth character set (Ａ–Ｚ, ａ–ｚ, ０–９,
@@ -392,9 +401,12 @@ async function safeCollectible(region: RegionId, kind: string, id: number) {
   }
 }
 
-async function renderCard(params: URLSearchParams): Promise<string> {
+async function renderCard(params: URLSearchParams): Promise<{ svg: string; complete: boolean }> {
   const region = parseRegion(params.get("region"));
-  const rawName = (params.get("name") || "Player").trim().slice(0, 20) || "Player";
+  const cleanedName = (params.get("name") || "Player")
+    .replace(/[\u0000-\u001F\u007F\uFFFE\uFFFF]/g, "")
+    .trim();
+  const rawName = Array.from(cleanedName).slice(0, 20).join("") || "Player";
   const name = normalizePlayerName(rawName);
   const rating = clampInt(params.get("rating"), 0, 99999, 0);
   const iconId = clampInt(params.get("icon"), 0, 999999, 1);
@@ -424,12 +436,14 @@ async function renderCard(params: URLSearchParams): Promise<string> {
     quality: 78,
     maxWidth: WIDTH,
   }).then((uri) => uri ?? localFile("kira-frames/default.webp", { quality: 78, maxWidth: WIDTH }));
-  const [frameUri, plateUri, iconUri, ratingPlate, bandWhite, bandGrey, goldUris, outlineUris] =
+  const [frameResult, plateUri, iconUri, ratingPlate, bandWhite, bandGrey, goldUris, outlineUris] =
     await Promise.all([
       useDefaultFrame
-        ? defaultFrameUri
-        : fetchImageDataUri(frame.imageUrl, { quality: 78, maxWidth: WIDTH }).then(
-            (uri) => uri ?? defaultFrameUri,
+        ? defaultFrameUri.then((uri) => ({ uri, failed: false }))
+        : fetchImageDataUri(frame.imageUrl, { quality: 78, maxWidth: WIDTH }).then((uri) =>
+            uri
+              ? { uri, failed: false }
+              : defaultFrameUri.then((fallback) => ({ uri: fallback, failed: true })),
           ),
       fetchImageDataUri(plate?.imageUrl, { quality: 82, maxWidth: 720 }),
       fetchImageDataUri(icon?.imageUrl, { quality: 82, maxWidth: 200 }),
@@ -444,6 +458,15 @@ async function renderCard(params: URLSearchParams): Promise<string> {
       Promise.all(Array.from({ length: 10 }, (_, index) => localAsset(`num/gold/${index}.png`))),
       Promise.all(Array.from({ length: 10 }, (_, index) => localAsset(`num/outline/${index}.png`))),
     ]);
+  const frameUri = frameResult.uri;
+  const complete =
+    icon !== null &&
+    plate !== null &&
+    frame !== null &&
+    title !== null &&
+    !frameResult.failed &&
+    !(plate?.imageUrl && plateUri === null) &&
+    !(icon?.imageUrl && iconUri === null);
 
   const classUri =
     classRank !== null
@@ -469,7 +492,7 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   const titlePng = await renderTitlePng(titleText, title?.rarity ?? "normal", region);
   const titleUri = `data:image/png;base64,${titlePng.toString("base64")}`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${Math.round(HEIGHT)}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${Math.round(HEIGHT)}" viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img">
 <title>${escapeXml(rawName)} — DX Rating ${rating}</title>
 <defs>
   <clipPath id="card"><rect width="${WIDTH}" height="${HEIGHT}" rx="24"/></clipPath>
@@ -493,16 +516,19 @@ async function renderCard(params: URLSearchParams): Promise<string> {
   ${imageTag(danUri, 325.08, 74.31, 85.84, 39.44)}
 </g>
 </svg>`;
+  return { svg, complete };
 }
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   try {
-    const svg = await renderCard(params);
+    const { svg, complete } = await renderCard(params);
     return new Response(svg, {
       headers: {
         "Content-Type": "image/svg+xml; charset=utf-8",
-        "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+        "Cache-Control": complete
+          ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+          : "public, max-age=60, s-maxage=60",
         "X-Content-Type-Options": "nosniff",
       },
     });

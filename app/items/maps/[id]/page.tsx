@@ -8,7 +8,7 @@ import { MapDetailView } from "@/components/map-detail-view";
 import { getMapDetail } from "@/lib/catalog/items";
 import { CatalogError } from "@/lib/catalog/upstream";
 import { resolveServerRegion } from "@/lib/catalog/region-server";
-import { spText } from "@/lib/params";
+import { parseId, spText } from "@/lib/params";
 import { breadcrumbJsonLd, buildPageMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -21,8 +21,8 @@ export async function generateMetadata({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
   const { id: rawId } = await params;
-  const id = Number.parseInt(rawId, 10);
-  if (!Number.isFinite(id)) {
+  const id = parseId(rawId);
+  if (id === null) {
     return buildPageMetadata({
       title: "地图未找到 · 舞萌DX",
       description: "未找到对应的舞萌DX 区域地图信息。",
@@ -59,10 +59,10 @@ export default async function MapDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id: rawId } = await params;
-  const id = Number.parseInt(rawId, 10);
+  const id = parseId(rawId);
   const sp = await searchParams;
   const region = await resolveServerRegion(spText(sp, "region"));
-  if (!Number.isFinite(id)) notFound();
+  if (id === null) notFound();
 
   const { map, musicTitles } = await getMapDetail(region, id).catch((error: unknown) => {
     if (error instanceof CatalogError && error.status === 404) notFound();

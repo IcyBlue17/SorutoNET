@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { KeyRound, Music2 } from "lucide-react";
 
 import { SongModal } from "@/components/song-modal";
+import { LoadError } from "@/components/load-error";
 import { TagBadge } from "@/components/badges";
 import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
 import { useReveal } from "@/lib/client/use-reveal";
@@ -44,7 +45,7 @@ function MusicChips({
 }
 
 export function KaleidxPanel({ region }: { region: RegionId }) {
-  const { data, error } = useCatalog<KaleidxResponse>(
+  const { data, error, retry } = useCatalog<KaleidxResponse>(
     `/api/v1/items/kaleidx?region=${region}`,
   );
   const [songId, setSongId] = useState<number | null>(null);
@@ -52,7 +53,7 @@ export function KaleidxPanel({ region }: { region: RegionId }) {
   useReveal(listRef, data ? `${region}:${data.gates.length}` : "empty");
 
   if (error) {
-    return <p className="py-16 text-center text-sm text-muted-foreground">{error}</p>;
+    return <LoadError message={error} onRetry={retry} />;
   }
 
   if (!data) {

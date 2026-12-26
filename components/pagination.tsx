@@ -42,7 +42,9 @@ export function Pagination({
 }: PaginationProps) {
   if (totalPages <= 1) {
     return total !== undefined ? (
-      <p className={cn("text-xs text-muted-foreground", className)}>共 {total} 条</p>
+      <p className={cn("text-xs text-muted-foreground", className)}>
+        共 {total.toLocaleString("zh-CN")} 条
+      </p>
     ) : null;
   }
 
@@ -56,7 +58,9 @@ export function Pagination({
       className={cn("flex flex-wrap items-center justify-between gap-3", className)}
     >
       <p className="text-xs text-muted-foreground">
-        第 {page} / {totalPages} 页{total !== undefined ? ` · 共 ${total} 条` : ""}
+        第 {page} / {totalPages} 页{total !== undefined
+          ? ` · 共 ${total.toLocaleString("zh-CN")} 条`
+          : ""}
       </p>
       <div className="flex items-center gap-1">
         <button
@@ -64,6 +68,7 @@ export function Pagination({
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
           onPointerEnter={() => page > 1 && prefetchPage?.(page - 1)}
+          onFocus={() => page > 1 && prefetchPage?.(page - 1)}
           aria-label="上一页"
           className={cn(baseButton, page > 1 && "hover:bg-muted")}
         >
@@ -100,6 +105,7 @@ export function Pagination({
           disabled={page >= totalPages}
           onClick={() => onPageChange(page + 1)}
           onPointerEnter={() => page < totalPages && prefetchPage?.(page + 1)}
+          onFocus={() => page < totalPages && prefetchPage?.(page + 1)}
           aria-label="下一页"
           className={cn(baseButton, page < totalPages && "hover:bg-muted")}
         >

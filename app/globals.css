@@ -141,3 +141,9 @@
     transform: translateX(100%);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .img-shimmer::after {
+    animation: none;
+  }
+}

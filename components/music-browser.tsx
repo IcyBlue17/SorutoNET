@@ -1,26 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Headphones } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { DetailModal } from "@/components/detail-modal";
+import { LoadError } from "@/components/load-error";
 import { MusicDetailView } from "@/components/music-detail-view";
 import { MusicFilters } from "@/components/music-filters";
 import { Pagination } from "@/components/pagination";
 import { DifficultyBadge, MusicTypeBadge, TagBadge } from "@/components/badges";
 import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
-import { prefersReducedMotion } from "@/lib/client/gsap";
+import { prefersReducedMotion } from "@/lib/client/motion";
 import {
   musicApiPath,
   musicFiltersFromSearchParams,
   musicPageFromSearchParams,
   type MusicFilterValues,
 } from "@/lib/music-query";
-import { useRegion } from "@/lib/client/region-store";
+import { useRegion, useRegionIntent } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
-import { buildApiPath, otherRegion, withRegionParam } from "@/lib/client/url";
+import { buildApiPath, withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { MusicFacets, MusicListResult } from "@/lib/catalog/music";
 import type { CatalogInitial } from "@/lib/query";
@@ -46,25 +47,40 @@ export function MusicBrowser({
   const [selected, setSelected] = useState<SongDetail | null>(null);
 
   const facetsPath = buildApiPath("/api/v1/music/facets", { region });
-  const { data: facets } = useCatalog<MusicFacets>(facetsPath, initialFacets);
+  const {
+    data: facets,
+    error: facetsError,
+    retry: retryFacets,
+  } = useCatalog<MusicFacets>(facetsPath, initialFacets);
 
   const apiPath = musicApiPath(region, filters, page);
-  const { data: result, loading, error } = useCatalog<MusicListResult>(apiPath, initialResult);
+  const { data: result, loading, error, retry } = useCatalog<MusicListResult>(
+    apiPath,
+    initialResult,
+  );
 
-  // Warm the same query for the other server for instant region switching.
-  useEffect(() => {
-    const other = otherRegion(region);
-    const listPath = withRegionParam(apiPath, other);
-    const otherFacets = buildApiPath("/api/v1/music/facets", { region: other });
-    const timer = window.setTimeout(() => {
-      prefetchCatalog(otherFacets);
-      prefetchCatalog(listPath);
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [apiPath, region]);
+  useRegionIntent((next) => {
+    prefetchCatalog(buildApiPath("/api/v1/music/facets", { region: next }));
+    prefetchCatalog(withRegionParam(apiPath, next));
+  });
 
   const listRef = useRef<HTMLDivElement>(null);
-  useReveal(listRef, result ? `${apiPath}:${result.items.length}` : "empty");
+  useReveal(
+    listRef,
+    result ? `${apiPath}:${result.items.length}` : "empty",
+    Boolean(initialResult),
+  );
+
+  const hasFilters = Boolean(
+    filters.q ||
+      filters.type ||
+      filters.difficulty ||
+      filters.level ||
+      filters.version ||
+      filters.genre ||
+      filters.minConstant ||
+      filters.maxConstant,
+  );
 
   function applyFilters(patch: Partial<MusicFilterValues>) {
     const next = { ...filters, ...patch };
@@ -83,14 +99,22 @@ export function MusicBrowser({
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div className="text-center">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">乐曲查询</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
           {regionLabel(region)}
-          {result ? ` · ${result.total.toLocaleString("zh-CN")} 首` : " · 加载中…"}
+          {result
+            ? ` · ${
+                hasFilters
+                  ? `找到 ${result.total.toLocaleString("zh-CN")} 首`
+                  : `共 ${result.total.toLocaleString("zh-CN")} 首`
+              }`
+            : " · 加载中…"}
         </p>
       </div>
 
       {facets ? (
         <MusicFilters facets={facets} values={filters} onChange={applyFilters} />
+      ) : facetsError ? (
+        <LoadError message={facetsError} onRetry={retryFacets} />
       ) : (
         <div className="space-y-4">
           <div className="mx-auto h-12 w-full max-w-xl animate-pulse rounded-2xl bg-neutral-100" />
@@ -99,7 +123,7 @@ export function MusicBrowser({
       )}
 
       {error ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">{error}</p>
+        <LoadError message={error} onRetry={retry} />
       ) : !result ? (
         loading ? (
           <div className="space-y-3">
@@ -120,11 +144,11 @@ export function MusicBrowser({
         ) : null
       ) : result.items.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
-          没有找到符合条件的乐曲。
+          没有找到符合条件的乐曲，试试放宽筛选条件。
         </p>
       ) : (
         <div ref={listRef} className="space-y-3">
-          {result.items.map((song) => (
+          {result.items.map((song, index) => (
             <button
               key={song.musicId}
               type="button"
@@ -138,7 +162,7 @@ export function MusicBrowser({
                     <CatalogImage
                       src={song.jacketUrl}
                       alt={song.title}
-                      loading="lazy"
+                      loading={index < 4 ? "eager" : "lazy"}
                       sizes="112px"
                     />
                   </div>
@@ -215,6 +239,7 @@ export function MusicBrowser({
           key={`${region}-${selected.musicId}`}
           className="max-w-4xl"
           label="乐曲详情"
+          href={`/music/${selected.musicId}`}
           onClose={() => setSelected(null)}
         >
           <MusicDetailView song={selected} region={region} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { parseRegion } from "@/lib/catalog/regions";
@@ -8,6 +8,7 @@ import type { RegionId } from "@/lib/catalog/types";
 import { loadStoredRegion, storeRegionPreference } from "@/lib/region-preference";
 
 const REGION_EVENT = "soruto:region";
+const REGION_INTENT_EVENT = "soruto:region-intent";
 let memoryRegion: RegionId | null = null;
 
 export function readRegionFromLocation(): RegionId {
@@ -46,4 +47,22 @@ export function useRegion(initialRegion?: RegionId): RegionId {
   const paramRegion = searchParams.get("region");
   const fallback = initialRegion ?? parseRegion(paramRegion);
   return useSyncExternalStore(subscribeRegion, readRegionFromLocation, () => fallback);
+}
+
+export function signalRegionIntent(next: RegionId): void {
+  window.dispatchEvent(new CustomEvent<RegionId>(REGION_INTENT_EVENT, { detail: next }));
+}
+
+export function useRegionIntent(onIntent: (next: RegionId) => void): void {
+  const onIntentRef = useRef(onIntent);
+  useEffect(() => {
+    onIntentRef.current = onIntent;
+  });
+  useEffect(() => {
+    const listener = (event: Event) => {
+      onIntentRef.current((event as CustomEvent<RegionId>).detail);
+    };
+    window.addEventListener(REGION_INTENT_EVENT, listener);
+    return () => window.removeEventListener(REGION_INTENT_EVENT, listener);
+  }, []);
 }

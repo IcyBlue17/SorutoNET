@@ -1,7 +1,7 @@
 "use client";
 
-import { getGsap, prefersReducedMotion } from "@/lib/client/gsap";
-import { setRegionClient, useRegion } from "@/lib/client/region-store";
+import { pressPop } from "@/lib/client/motion";
+import { setRegionClient, signalRegionIntent, useRegion } from "@/lib/client/region-store";
 import { REGIONS } from "@/lib/catalog/regions";
 import type { RegionId } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
@@ -11,14 +11,7 @@ export function RegionSwitcher() {
 
   function switchRegion(nextRegion: RegionId, element: HTMLElement) {
     if (nextRegion === region) return;
-    if (!prefersReducedMotion()) {
-      const gsap = getGsap();
-      gsap.fromTo(
-        element,
-        { scale: 0.92 },
-        { scale: 1, duration: 0.34, ease: "back.out(2.2)", clearProps: "transform" },
-      );
-    }
+    pressPop(element);
     setRegionClient(nextRegion);
   }
 
@@ -35,6 +28,8 @@ export function RegionSwitcher() {
             key={item.id}
             type="button"
             onClick={(event) => switchRegion(item.id, event.currentTarget)}
+            onPointerEnter={() => !active && signalRegionIntent(item.id)}
+            onFocus={() => !active && signalRegionIntent(item.id)}
             aria-pressed={active}
             title={item.description}
             className={cn(

@@ -3,6 +3,7 @@
 import { useRef } from "react";
 
 import { CatalogImage } from "@/components/catalog-image";
+import { LoadError } from "@/components/load-error";
 import { TagBadge } from "@/components/badges";
 import { Card } from "@/components/ui/card";
 import { useCatalog } from "@/lib/client/catalog-cache";
@@ -17,14 +18,14 @@ interface TicketsResponse {
 }
 
 export function TicketsPanel({ region }: { region: RegionId }) {
-  const { data, error } = useCatalog<TicketsResponse>(
+  const { data, error, retry } = useCatalog<TicketsResponse>(
     `/api/v1/items/tickets?region=${region}`,
   );
   const gridRef = useRef<HTMLDivElement>(null);
   useReveal(gridRef, data ? `${region}:${data.tickets.length}` : "empty");
 
   if (error) {
-    return <p className="py-16 text-center text-sm text-muted-foreground">{error}</p>;
+    return <LoadError message={error} onRetry={retry} />;
   }
 
   if (!data) {

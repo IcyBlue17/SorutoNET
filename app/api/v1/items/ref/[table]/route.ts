@@ -1,6 +1,7 @@
 import { errorResponse, fail, getParam, ok } from "@/lib/api";
 import { parseRegion } from "@/lib/catalog/regions";
-import { getRefTable, isRefTableName } from "@/lib/catalog/items";
+import { isRefTableName } from "@/lib/catalog/items";
+import { loadItemsTab } from "@/lib/items-data";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export async function GET(
     }
     const query = new URL(request.url).searchParams;
     const region = parseRegion(getParam(query, "region"));
-    const data = await getRefTable(region, table);
+    const data = await loadItemsTab(table, region);
     return ok(data, { region });
   } catch (error) {
     return errorResponse(error);
