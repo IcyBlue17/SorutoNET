@@ -78,7 +78,7 @@ export const OPENAPI_SPEC = {
     title: "SorutoNET API",
     version: "1.0.0",
     description: [
-      "SorutoNET 提供舞萌DX（maimai DX）国服（`sdgb`）与国际服（`sdga`）的收藏品、乐曲定数谱面、地图、功能票、KALEIDXSCOPE 与参考表查询接口，以及玩家名片 SVG Badge / 称号绶带 PNG 生成接口。",
+      "SorutoNET 提供舞萌DX（maimai DX）国服（`sdgb`）与国际服（`sdga`）的收藏品、乐曲定数谱面、地图、功能票、KALEIDXSCOPE 与参考表查询接口，以及玩家名片 SVG / PNG 与称号绶带 PNG 生成接口。",
       "",
       "### 统一响应格式",
       "",
@@ -115,7 +115,7 @@ export const OPENAPI_SPEC = {
     { url: "/", description: "当前站点（本地开发 / 预览环境）" },
   ],
   tags: [
-    { name: "名片与称号", description: "玩家名片 SVG Badge 与游戏原版称号绶带 PNG 生成" },
+    { name: "名片与称号", description: "玩家名片 SVG / PNG 与游戏原版称号绶带 PNG 生成" },
     { name: "基础信息", description: "API 索引、分区摘要与 Catalog V3 Manifest" },
     { name: "收藏品", description: "头像、姓名框、背景框、称号、旅行伙伴与搭档查询" },
     { name: "乐曲与谱面", description: "全曲库检索、筛选维度、乐曲详情与 .ma2 谱面文件下载" },
@@ -178,11 +178,19 @@ export const OPENAPI_SPEC = {
   paths: {
     "/api/card": {
       get: {
-        summary: "生成玩家名片 SVG Badge",
+        summary: "生成玩家名片（SVG / PNG）",
         description:
-          "生成一张 1080×464 的玩家名片 SVG，可直接作为 Markdown / HTML 图片外链使用。未指定或未找到的收藏品 ID 会自动回退到默认项。",
+          "生成一张 1080×464 的玩家名片，支持 SVG 或 PNG，可直接作为 Markdown / HTML 图片外链使用。未指定或未找到的收藏品 ID 会自动回退到默认项。",
         tags: ["名片与称号"],
         parameters: [
+          {
+            name: "format",
+            in: "query",
+            description:
+              "输出格式：svg（默认，矢量）或 png（1080×464，圆角外透明，适合下载或发到不支持 SVG 的平台）",
+            schema: { type: "string", enum: ["svg", "png"], default: "svg" },
+            example: "png",
+          },
           {
             name: "name",
             in: "query",
@@ -254,13 +262,17 @@ export const OPENAPI_SPEC = {
         ],
         responses: {
           "200": {
-            description: "玩家名片 SVG 图像",
+            description: "玩家名片图像",
             content: {
               "image/svg+xml": {
                 schema: { type: "string" },
               },
+              "image/png": {
+                schema: { type: "string", format: "binary" },
+              },
             },
           },
+          "400": errorResponse("format 仅支持 svg 或 png"),
         },
       },
     },

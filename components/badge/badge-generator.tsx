@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, RotateCcw } from "lucide-react";
+import { ChevronRight, Download, RotateCcw } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { CopyButton } from "@/components/copy-button";
@@ -198,8 +198,10 @@ export function BadgeGenerator() {
     classRank,
     dan,
   });
+  const pngPath = `${cardPath}&format=png`;
   const debouncedPreviewPath = useDebouncedValue(cardPath, 250);
   const cardUrl = `${SITE_URL}${cardPath}`;
+  const fileBase = (name.trim() || "Player").replace(/[\\/:*?"<>|]/g, "_");
 
   // The server-rendered preview can finish loading before hydration attaches onLoad.
   const settlePreview = useCallback((img: HTMLImageElement | null) => {
@@ -239,7 +241,7 @@ export function BadgeGenerator() {
           舞萌DX 名片 Badge 生成器
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          选择姓名框、头像、称号与背景框，实时预览并复制外链 · {regionLabel(region)}
+          选择姓名框、头像、称号与背景框，实时预览，可下载图片或复制外链 · {regionLabel(region)}
         </p>
       </div>
 
@@ -424,6 +426,14 @@ export function BadgeGenerator() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <a
+              href={pngPath}
+              download={`${fileBase}-maimai-card.png`}
+              className="inline-flex h-7 items-center gap-1 rounded-lg bg-neutral-900 px-2.5 text-[0.8rem] font-medium whitespace-nowrap text-white transition-colors hover:bg-neutral-800"
+            >
+              <Download className="size-3.5" />
+              下载 PNG
+            </a>
             <CopyButton
               label="复制 Markdown"
               value={`![${(name.trim() || "Player").replace(/[[\]\\]/g, "\\$&")} 的舞萌DX名片](${cardUrl})`}
@@ -431,13 +441,13 @@ export function BadgeGenerator() {
             <CopyButton label="复制链接" value={cardUrl} />
             <a
               href={cardPath}
-              download="maimai-card.svg"
+              download={`${fileBase}-maimai-card.svg`}
               className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-[0.8rem] font-medium whitespace-nowrap transition-colors hover:bg-muted hover:text-foreground"
             >
               下载 SVG
             </a>
             <a
-              href={cardPath}
+              href={pngPath}
               target="_blank"
               rel="noreferrer"
               className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-[0.8rem] font-medium whitespace-nowrap transition-colors hover:bg-muted hover:text-foreground"

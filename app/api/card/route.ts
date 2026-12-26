@@ -3,6 +3,7 @@ import path from "node:path";
 
 import sharp from "sharp";
 
+import { fail } from "@/lib/api";
 import { getCollectible } from "@/lib/catalog/collections";
 import { parseRegion } from "@/lib/catalog/regions";
 import { defaultFrameBackgroundUrl } from "@/lib/catalog/upstream";
@@ -519,20 +520,58 @@ async function renderCard(params: URLSearchParams): Promise<{ svg: string; compl
   return { svg, complete };
 }
 
+const EMBEDDED_WEBP = /data:image\/webp;base64,[A-Za-z0-9+/=]+/g;
+
+/** librsvg skips embedded WebP images, so re-encode them as PNG before rasterizing. */
+async function rasterizeCard(svg: string): Promise<Buffer> {
+  const uris = [...new Set(svg.match(EMBEDDED_WEBP) ?? [])];
+  const converted = new Map(
+    await Promise.all(
+      uris.map(async (uri) => {
+        const source = Buffer.from(uri.slice(uri.indexOf(",") + 1), "base64");
+        const png = await sharp(source).png({ compressionLevel: 1 }).toBuffer();
+        return [uri, `data:image/png;base64,${png.toString("base64")}`] as const;
+      }),
+    ),
+  );
+  return sharp(Buffer.from(svg.replace(EMBEDDED_WEBP, (uri) => converted.get(uri) ?? uri)))
+    .png()
+    .toBuffer();
+}
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
+  const format = params.get("format") ?? "svg";
+  if (format !== "svg" && format !== "png") {
+    return fail("format 仅支持 svg 或 png", { status: 400, code: "INVALID_FORMAT" });
+  }
   try {
     const { svg, complete } = await renderCard(params);
+    const cacheControl = complete
+      ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+      : "public, max-age=60, s-maxage=60";
+    if (format === "png") {
+      const png = await rasterizeCard(svg);
+      return new Response(new Uint8Array(png), {
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": cacheControl,
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     return new Response(svg, {
       headers: {
         "Content-Type": "image/svg+xml; charset=utf-8",
-        "Cache-Control": complete
-          ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
-          : "public, max-age=60, s-maxage=60",
+        "Cache-Control": cacheControl,
         "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch {
+  } catch (error) {
+    if (format === "png") {
+      console.error(error);
+      return fail("名片生成失败", { status: 500, code: "INTERNAL_ERROR" });
+    }
     return new Response(
       `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="464"><rect width="1080" height="464" fill="#ececf1"/><text x="540" y="232" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#555">card unavailable</text></svg>`,
       {
