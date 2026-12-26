@@ -9,7 +9,7 @@ import { getSong } from "@/lib/catalog/music";
 import { CatalogError } from "@/lib/catalog/upstream";
 import { regionLabel } from "@/lib/catalog/regions";
 import { resolveServerRegion } from "@/lib/catalog/region-server";
-import { spText } from "@/lib/params";
+import { parseId, spText } from "@/lib/params";
 import { breadcrumbJsonLd, buildPageMetadata, songJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +22,10 @@ export async function generateMetadata({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<Metadata> {
   const { id: rawId } = await params;
-  const id = Number.parseInt(rawId, 10);
+  const id = parseId(rawId);
   const sp = await searchParams;
   const region = await resolveServerRegion(spText(sp, "region"));
-  if (!Number.isFinite(id)) {
+  if (id === null) {
     return buildPageMetadata({
       title: "乐曲未找到 · 舞萌DX",
       description: "未找到对应的舞萌DX 乐曲信息。",
@@ -66,11 +66,11 @@ export default async function MusicDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id: rawId } = await params;
-  const id = Number.parseInt(rawId, 10);
+  const id = parseId(rawId);
   const sp = await searchParams;
   const region = await resolveServerRegion(spText(sp, "region"));
 
-  if (!Number.isFinite(id)) notFound();
+  if (id === null) notFound();
 
   const song = await getSong(region, id).catch((error: unknown) => {
     if (error instanceof CatalogError && error.status === 404) notFound();

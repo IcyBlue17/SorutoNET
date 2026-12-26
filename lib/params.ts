@@ -1,16 +1,17 @@
 export type SearchParamsRecord = Record<string, string | string[] | undefined>;
 
-export function firstParam(value: string | string[] | undefined): string | undefined {
-  if (Array.isArray(value)) return value[0];
-  return value;
-}
-
 export function spText(
   searchParams: SearchParamsRecord,
   key: string,
 ): string | undefined {
-  const raw = firstParam(searchParams[key]);
-  if (raw === undefined) return undefined;
-  const trimmed = raw.trim();
+  const raw = searchParams[key];
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (value === undefined) return undefined;
+  const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** Strict non-negative integer id; rejects "3abc", "1e3" and overlong input. */
+export function parseId(raw: string): number | null {
+  return /^\d{1,9}$/.test(raw) ? Number(raw) : null;
 }

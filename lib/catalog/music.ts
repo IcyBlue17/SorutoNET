@@ -1,11 +1,13 @@
-import { memo } from "./memo";
+import { DERIVED_TTL_MS, expireMemoWithin, memo } from "./memo";
 import {
   CatalogError,
   getModule,
   getPartition,
+  getPartitionKey,
   jacketUrlWithPattern,
   mediaUrl,
 } from "./upstream";
+import { normalizeSearchText } from "../search-text";
 import type {
   AliasModule,
   ChartModuleEntry,
@@ -211,8 +213,9 @@ async function loadMusicModule(region: RegionId): Promise<MusicModule> {
   return payload;
 }
 
-export function getSongTitles(region: RegionId): Promise<Record<number, string>> {
-  return memo(`song-titles:${region}`, 60_000, async () => {
+export async function getSongTitles(region: RegionId): Promise<Record<number, string>> {
+  const version = await getPartitionKey(region);
+  return memo(`song-titles:${region}:${version}`, DERIVED_TTL_MS, async () => {
     const payload = await loadMusicModule(region);
     const titles: Record<number, string> = {};
     for (const song of payload.songs ?? []) {
@@ -228,14 +231,24 @@ export function getSongTitles(region: RegionId): Promise<Record<number, string>>
   });
 }
 
-export function getMusicCatalog(region: RegionId): Promise<MusicCatalog> {
-  return memo(`music:${region}`, 60_000, async () => {
+export async function getMusicCatalog(region: RegionId): Promise<MusicCatalog> {
+  const version = await getPartitionKey(region);
+  const key = `music:${region}:${version}`;
+  return memo(key, DERIVED_TTL_MS, async () => {
     const partition = await getPartition(region);
+    let partial = false;
+    const optionalModule = <T>(name: string): Promise<T | null> =>
+      getModule<T>(region, name).catch((error: unknown) => {
+        // A module missing from the manifest is final; anything else is a transient failure.
+        if (!(error instanceof CatalogError && error.code === "MODULE_NOT_FOUND")) partial = true;
+        return null;
+      });
     const [music, aliasesModule, chartsModule] = await Promise.all([
       loadMusicModule(region),
-      getModule<AliasModule>(region, "aliases").catch(() => null),
-      getModule<ChartsModule>(region, "charts").catch(() => null),
+      optionalModule<AliasModule>("aliases"),
+      optionalModule<ChartsModule>("charts"),
     ]);
+    if (partial) expireMemoWithin(key, 60_000);
 
     const versionsRaw = Array.isArray(music.versions) ? music.versions : [];
     const table = buildVersionTable(versionsRaw);
@@ -326,14 +339,30 @@ interface MatchResult {
   alias: string | null;
 }
 
+const songMatchText = new WeakMap<
+  SongDetail,
+  { title: string; artist: string; aliases: string[] }
+>();
+
+function matchTextOf(song: SongDetail): { title: string; artist: string; aliases: string[] } {
+  let cached = songMatchText.get(song);
+  if (!cached) {
+    cached = {
+      title: normalizeSearchText(song.title),
+      artist: normalizeSearchText(song.artist),
+      aliases: song.aliases.map((alias) => normalizeSearchText(alias)),
+    };
+    songMatchText.set(song, cached);
+  }
+  return cached;
+}
+
 function matchSongText(song: SongDetail, q: string): MatchResult | null {
   if (!q) return { rank: 5, alias: null };
   const musicIdStr = String(song.musicId);
   const songIdStr = String(song.songId);
-  const title = song.title.toLowerCase();
-  const artist = song.artist.toLowerCase();
   const aliases = song.aliases;
-  const lowerAliases = aliases.map((alias) => alias.toLowerCase());
+  const { title, artist, aliases: lowerAliases } = matchTextOf(song);
 
   const matchedAlias = (): string | null => {
     if (!q || title.includes(q)) return null;
@@ -446,9 +475,11 @@ interface NormalizedMusicQuery {
   includeDisabled: boolean;
 }
 
+const nameCollator = new Intl.Collator("zh-Hans-CN");
+
 function normalizeQuery(query: MusicQuery): NormalizedMusicQuery {
   return {
-    q: (query.q ?? "").trim().toLowerCase(),
+    q: normalizeSearchText((query.q ?? "").trim()),
     types: (query.types ?? []).map((t) => t.toLowerCase()),
     difficulties: (query.difficulties ?? []).filter((d) => Number.isFinite(d)),
     levels: (query.levels ?? [])
@@ -537,7 +568,7 @@ export function queryMusicCatalog(catalog: MusicCatalog, rawQuery: MusicQuery = 
     case "title":
       scored.sort(
         (a, b) =>
-          a.song.title.localeCompare(b.song.title, "zh-Hans-CN") ||
+          nameCollator.compare(a.song.title, b.song.title) ||
           a.song.musicId - b.song.musicId,
       );
       break;
@@ -629,7 +660,7 @@ export function musicFacets(catalog: MusicCatalog): MusicFacets {
     total: catalog.songs.filter((song) => !song.disabled).length,
     genres: [...genreCounts.entries()]
       .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-Hans-CN")),
+      .sort((a, b) => b.count - a.count || nameCollator.compare(a.name, b.name)),
     types: [...typeCounts.entries()].map(([name, count]) => ({ name, count })),
     versions: catalog.versions.map((version) => ({
       version: version.version,

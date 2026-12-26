@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { KaleidxPanel } from "@/components/items/kaleidx-panel";
 import { MapsPanel } from "@/components/items/maps-panel";
 import { RefPanel } from "@/components/items/ref-panel";
 import { TicketsPanel } from "@/components/items/tickets-panel";
-import { ITEM_TABS, ItemsNav, isItemTab, type ItemTab } from "@/components/items-nav";
+import { ItemsNav, isItemTab, type ItemTab } from "@/components/items-nav";
 import { prefetchCatalog } from "@/lib/client/catalog-cache";
-import { useRegion } from "@/lib/client/region-store";
-import { otherRegion, withRegionParam } from "@/lib/client/url";
+import { useRegion, useRegionIntent } from "@/lib/client/region-store";
+import { withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
 
 export function itemsApiPath(tab: ItemTab, region: string): string {
@@ -44,20 +44,7 @@ export function ItemsBrowser({ initialTab = "maps" }: ItemsBrowserProps) {
 
   const [tab, setTab] = useState<ItemTab>(initial);
 
-  // Warm every tab for this region, then the current tab for the other region.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      for (const item of ITEM_TABS) prefetchCatalog(itemsApiPath(item.key, region));
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [region]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      prefetchCatalog(withRegionParam(itemsApiPath(tab, region), otherRegion(region)));
-    }, 1400);
-    return () => window.clearTimeout(timer);
-  }, [tab, region]);
+  useRegionIntent((next) => prefetchCatalog(withRegionParam(itemsApiPath(tab, region), next)));
 
   function selectTab(next: ItemTab) {
     if (next === tab) return;

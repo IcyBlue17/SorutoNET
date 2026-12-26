@@ -3,6 +3,7 @@ import { Suspense } from "react";
 
 import { BadgeGenerator, BadgeGeneratorSkeleton } from "@/components/badge/badge-generator";
 import { JsonLd } from "@/components/json-ld";
+import { Toaster } from "@/components/ui/sonner";
 import { buildPageMetadata, SITE_URL } from "@/lib/seo";
 
 const DESCRIPTION =
@@ -39,6 +40,7 @@ export default function BadgePage() {
       <Suspense fallback={<BadgeGeneratorSkeleton />}>
         <BadgeGenerator />
       </Suspense>
+      <Toaster position="bottom-right" />
     </>
   );
 }

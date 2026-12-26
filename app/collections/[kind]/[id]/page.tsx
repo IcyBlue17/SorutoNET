@@ -9,7 +9,7 @@ import { getCollectible } from "@/lib/catalog/collections";
 import { isCollectionKind } from "@/lib/catalog/kinds";
 import { CatalogError } from "@/lib/catalog/upstream";
 import { resolveServerRegion } from "@/lib/catalog/region-server";
-import { spText } from "@/lib/params";
+import { parseId, spText } from "@/lib/params";
 import { breadcrumbJsonLd, buildPageMetadata, collectibleJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +30,8 @@ export async function generateMetadata({
       noIndex: true,
     });
   }
-  const id = Number.parseInt(rawId, 10);
-  if (!Number.isFinite(id)) {
+  const id = parseId(rawId);
+  if (id === null) {
     return buildPageMetadata({
       title: "收藏品未找到 · 舞萌DX",
       description: "未找到对应的舞萌DX 收藏品信息。",
@@ -70,8 +70,8 @@ export default async function CollectionDetailPage({
 }) {
   const { kind, id: rawId } = await params;
   if (!isCollectionKind(kind)) notFound();
-  const id = Number.parseInt(rawId, 10);
-  if (!Number.isFinite(id)) notFound();
+  const id = parseId(rawId);
+  if (id === null) notFound();
 
   const sp = await searchParams;
   const region = await resolveServerRegion(spText(sp, "region"));

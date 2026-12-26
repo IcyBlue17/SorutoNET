@@ -53,16 +53,12 @@ export function CatalogImage({
         alt={alt}
         fill
         sizes={sizes}
-        priority={loading === "eager"}
-        loading={loading === "eager" ? undefined : "lazy"}
+        loading={loading}
+        fetchPriority={loading === "eager" ? "high" : undefined}
         decoding="async"
         onLoad={() => setLoadedSrc(src)}
         onError={() => setFailedSrc(src)}
-        className={cn(
-          "object-contain transition-opacity duration-300",
-          loaded ? "opacity-100" : "opacity-0",
-          imgClassName,
-        )}
+        className={cn("object-contain", imgClassName)}
       />
     </span>
   );

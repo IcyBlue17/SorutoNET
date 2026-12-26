@@ -49,10 +49,13 @@ export async function GET(request: Request) {
   try {
     const { name, rarity } = await resolveTitle(region, params);
     const png = await renderTitlePng(name, rarity, region);
+    const cacheControl = params.has("id")
+      ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800"
+      : "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800";
     return new Response(new Uint8Array(png), {
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+        "Cache-Control": cacheControl,
         "X-Content-Type-Options": "nosniff",
       },
     });

@@ -115,7 +115,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
-        <link rel="preconnect" href="https://cdn.maimaidx.app" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://cdn.maimaidx.app" />
         <JsonLd data={websiteJsonLd()} />
       </head>
@@ -134,7 +133,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </span>
             <span className="inline-flex items-center gap-1.5">
               <NextIcon />
-              Next.JS {NEXT_VERSION} /
+              Next.js {NEXT_VERSION} /
               <BunIcon />
               {RUNTIME_VERSION}
             </span>

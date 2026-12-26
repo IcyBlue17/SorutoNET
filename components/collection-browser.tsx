@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
@@ -10,13 +10,14 @@ import { DefaultFrameImage } from "@/components/default-frame";
 import { TitleImage } from "@/components/title-image";
 import { CollectionDetailView } from "@/components/collection-detail-view";
 import { DetailModal } from "@/components/detail-modal";
+import { LoadError } from "@/components/load-error";
 import { Pagination } from "@/components/pagination";
 import { RarityBadge } from "@/components/badges";
 import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
-import { getGsap, prefersReducedMotion } from "@/lib/client/gsap";
-import { useRegion } from "@/lib/client/region-store";
+import { prefersReducedMotion, pressPop } from "@/lib/client/motion";
+import { useRegion, useRegionIntent } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
-import { otherRegion, withRegionParam } from "@/lib/client/url";
+import { withRegionParam } from "@/lib/client/url";
 import { COLLECTION_KINDS } from "@/lib/catalog/kinds";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { CollectionListResult } from "@/lib/catalog/collections";
@@ -62,17 +63,19 @@ export function CollectionBrowser({
 
   const state: CollectionQueryState = { kind, q, genre, sort, page };
   const apiPath = collectionApiPath(region, state);
-  const { data: result, loading, error } = useCatalog<CollectionListResult>(apiPath, initialData);
+  const { data: result, loading, error, retry } = useCatalog<CollectionListResult>(
+    apiPath,
+    initialData,
+  );
 
-  // Preload the same view for the other server in the background (instant region switch).
-  useEffect(() => {
-    const path = withRegionParam(apiPath, otherRegion(region));
-    const timer = window.setTimeout(() => prefetchCatalog(path), 600);
-    return () => window.clearTimeout(timer);
-  }, [apiPath, region]);
+  useRegionIntent((next) => prefetchCatalog(withRegionParam(apiPath, next)));
 
   const gridRef = useRef<HTMLDivElement>(null);
-  useReveal(gridRef, result ? `${apiPath}:${result.items.length}` : "empty");
+  useReveal(
+    gridRef,
+    result ? `${apiPath}:${result.items.length}` : "empty",
+    Boolean(initialData),
+  );
 
   function prefetchState(patch: Partial<CollectionQueryState>) {
     prefetchCatalog(collectionApiPath(region, { ...state, ...patch }));
@@ -80,14 +83,7 @@ export function CollectionBrowser({
 
   function selectKind(nextKind: string, element: HTMLElement) {
     if (nextKind === kind) return;
-    if (!prefersReducedMotion()) {
-      const gsap = getGsap();
-      gsap.fromTo(
-        element,
-        { scale: 0.93 },
-        { scale: 1, duration: 0.32, ease: "back.out(2)", clearProps: "transform" },
-      );
-    }
+    pressPop(element);
     const next = { kind: nextKind, q, genre: "", sort, page: 1 };
     setKind(next.kind);
     setGenre("");
@@ -129,9 +125,15 @@ export function CollectionBrowser({
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div className="text-center">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">舞萌DX — 收藏品查询</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
           {regionLabel(region)}
-          {result ? ` · 共 ${result.total.toLocaleString("zh-CN")} 项` : " · 加载中…"}
+          {result
+            ? ` · 共 ${result.total.toLocaleString("zh-CN")} 项${
+                result.filteredTotal !== result.total
+                  ? ` · 找到 ${result.filteredTotal.toLocaleString("zh-CN")} 项`
+                  : ""
+              }`
+            : " · 加载中…"}
         </p>
       </div>
 
@@ -145,6 +147,7 @@ export function CollectionBrowser({
               onClick={(event) => selectKind(tab.kind, event.currentTarget)}
               onPointerEnter={() => prefetchState({ kind: tab.kind, genre: "", page: 1 })}
               onFocus={() => prefetchState({ kind: tab.kind, genre: "", page: 1 })}
+              aria-pressed={active}
               className={cn(
                 "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
                 active
@@ -172,7 +175,7 @@ export function CollectionBrowser({
             key={q}
             name="q"
             defaultValue={q}
-            placeholder="搜索名称 / ID..."
+            placeholder="搜索名称或 ID"
             aria-label="搜索收藏品"
             className="h-12 w-full rounded-2xl border border-neutral-900/80 bg-white pr-4 pl-11 text-sm text-neutral-900 outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-neutral-900/10"
           />
@@ -181,24 +184,26 @@ export function CollectionBrowser({
           </button>
         </form>
 
-        {kind !== "all" && result && result.genres.length > 0 ? (
+        {result ? (
           <div className="mx-auto mt-3 flex max-w-xl flex-wrap items-center justify-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="whitespace-nowrap">分类</span>
-              <select
-                aria-label="按分类筛选"
-                className={selectClass}
-                value={genre}
-                onChange={(event) => selectGenre(event.target.value)}
-              >
-                <option value="">全部</option>
-                {result.genres.map((item) => (
-                  <option key={item.name} value={item.name}>
-                    {item.name}（{item.count}）
-                  </option>
-                ))}
-              </select>
-            </label>
+            {kind !== "all" && result.genres.length > 0 ? (
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="whitespace-nowrap">分类</span>
+                <select
+                  aria-label="按分类筛选"
+                  className={selectClass}
+                  value={genre}
+                  onChange={(event) => selectGenre(event.target.value)}
+                >
+                  <option value="">全部</option>
+                  {result.genres.map((item) => (
+                    <option key={item.name} value={item.name}>
+                      {item.name}（{item.count}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
 
             <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="whitespace-nowrap">排序</span>
@@ -219,14 +224,14 @@ export function CollectionBrowser({
       </div>
 
       {error ? (
-        <p className="py-16 text-center text-sm text-muted-foreground">{error}</p>
+        <LoadError message={error} onRetry={retry} />
       ) : !result ? (
         loading ? (
           <CollectionGridSkeleton wide={wideGrid} />
         ) : null
       ) : result.items.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
-          没有找到符合条件的条目。
+          没有找到符合条件的收藏品，换个关键词或分类试试。
         </p>
       ) : (
         <div
@@ -238,7 +243,8 @@ export function CollectionBrowser({
               : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5",
           )}
         >
-          {result.items.map((entry) => {
+          {result.items.map((entry, index) => {
+            const eager = index < (wideGrid ? 3 : 5);
             const config = COLLECTION_KINDS[entry.kind];
             const isTitle = entry.kind === "title";
             const hasImage = (config?.hasImage ?? false) || isTitle;
@@ -283,6 +289,7 @@ export function CollectionBrowser({
                               rarity={entry.rarity}
                               region={region}
                               alt={name}
+                              loading={eager ? "eager" : "lazy"}
                               sizes={
                                 wideCard
                                   ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -295,6 +302,7 @@ export function CollectionBrowser({
                               src={entry.imageUrl}
                               effect={entry.effect}
                               alt={name}
+                              loading={eager ? "eager" : "lazy"}
                               sizes={
                                 wideCard
                                   ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -305,6 +313,7 @@ export function CollectionBrowser({
                             <DefaultFrameImage
                               src={entry.defaultBackground}
                               alt={name}
+                              loading={eager ? "eager" : "lazy"}
                               sizes={
                                 wideCard
                                   ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -315,6 +324,7 @@ export function CollectionBrowser({
                             <CatalogImage
                               src={entry.imageUrl}
                               alt={name}
+                              loading={eager ? "eager" : "lazy"}
                               sizes={
                                 wideCard
                                   ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
@@ -370,6 +380,7 @@ export function CollectionBrowser({
           key={`${selected.kind}-${selected.id}-${region}`}
           className="max-w-3xl"
           label="收藏品详情"
+          href={`/collections/${selected.kind}/${selected.id}`}
           onClose={() => setSelected(null)}
         >
           <CollectionDetailView item={selected} region={region} />

@@ -5,12 +5,14 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import Link from "next/link";
+import { Maximize2, X } from "lucide-react";
 
-import { getGsap, prefersReducedMotion } from "@/lib/client/gsap";
+import { EASE_IN, EASE_OUT, prefersReducedMotion } from "@/lib/client/motion";
 import { lockBodyScroll } from "@/lib/client/scroll-lock";
 import { cn } from "@/lib/utils";
 
@@ -19,15 +21,24 @@ interface DetailModalProps {
   onClose: () => void;
   label?: string;
   className?: string;
+  href?: string;
 }
 
-/** Centered modal with a blurred backdrop and GSAP 120Hz open/close motion. */
-export function DetailModal({ children, onClose, label, className }: DetailModalProps) {
+const openPanels: HTMLElement[] = [];
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Centered modal with a blurred backdrop and native open/close motion. */
+export function DetailModal({ children, onClose, label, className, href }: DetailModalProps) {
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
+  const [opener] = useState(() =>
+    typeof document === "undefined" ? null : document.activeElement,
+  );
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -36,62 +47,101 @@ export function DetailModal({ children, onClose, label, className }: DetailModal
   useLayoutEffect(() => {
     const backdrop = backdropRef.current;
     const panel = panelRef.current;
-    if (!backdrop || !panel) return;
-    const gsap = getGsap();
-    if (prefersReducedMotion()) {
-      gsap.set([backdrop, panel], { opacity: 1, clearProps: "transform" });
-      return;
-    }
-    const timeline = gsap.timeline();
-    timeline
-      .fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.24, ease: "power2.out" }, 0)
-      .fromTo(
-        panel,
-        { opacity: 0, y: 18, scale: 0.965 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.36, ease: "power3.out", clearProps: "transform" },
-        0,
-      );
+    if (!backdrop || !panel || prefersReducedMotion()) return;
+    const backdropAnim = backdrop.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: 240,
+      easing: "ease-out",
+    });
+    const panelAnim = panel.animate(
+      [
+        { opacity: 0, transform: "translateY(18px) scale(0.965)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 360, easing: EASE_OUT },
+    );
     return () => {
-      timeline.kill();
+      backdropAnim.cancel();
+      panelAnim.cancel();
     };
   }, []);
 
   const requestClose = useCallback(() => {
     if (closingRef.current) return;
     closingRef.current = true;
-    const finish = () => onCloseRef.current();
     const backdrop = backdropRef.current;
     const panel = panelRef.current;
     if (!backdrop || !panel || prefersReducedMotion()) {
-      finish();
+      onCloseRef.current();
       return;
     }
-    const gsap = getGsap();
-    const timeline = gsap.timeline({ onComplete: finish });
-    timeline
-      .to(backdrop, { opacity: 0, duration: 0.18, ease: "power2.in" }, 0)
-      .to(
-        panel,
-        { opacity: 0, y: 10, scale: 0.98, duration: 0.2, ease: "power2.in", clearProps: "transform" },
-        0,
-      );
+    const backdropAnim = backdrop.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 180,
+      easing: EASE_IN,
+      fill: "forwards",
+    });
+    const panelAnim = panel.animate(
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: "translateY(10px) scale(0.98)" },
+      ],
+      { duration: 200, easing: EASE_IN, fill: "forwards" },
+    );
+    Promise.all([backdropAnim.finished, panelAnim.finished]).then(
+      () => onCloseRef.current(),
+      () => {},
+    );
   }, []);
 
   useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
     const release = lockBodyScroll();
-    closeButtonRef.current?.focus({ preventScroll: true });
+    openPanels.push(panel);
+    if (!panel.contains(document.activeElement)) {
+      closeButtonRef.current?.focus({ preventScroll: true });
+    }
     const onKeyDown = (event: KeyboardEvent) => {
+      if (openPanels[openPanels.length - 1] !== panel) return;
       if (event.key === "Escape") {
         event.preventDefault();
         requestClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const activeElement = document.activeElement;
+      if (!(activeElement instanceof HTMLElement) || !panel.contains(activeElement)) {
+        event.preventDefault();
+        first.focus();
+        return;
+      }
+      if (event.shiftKey && activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       release();
       window.removeEventListener("keydown", onKeyDown);
+      const index = openPanels.indexOf(panel);
+      if (index !== -1) openPanels.splice(index, 1);
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
     };
-  }, [requestClose]);
+  }, [requestClose, opener]);
 
   if (typeof document === "undefined") return null;
 
@@ -100,7 +150,6 @@ export function DetailModal({ children, onClose, label, className }: DetailModal
       <div
         ref={backdropRef}
         className="absolute inset-0 bg-black/30 backdrop-blur-md"
-        style={{ opacity: 0 }}
         onClick={requestClose}
         aria-hidden
       />
@@ -109,12 +158,22 @@ export function DetailModal({ children, onClose, label, className }: DetailModal
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        style={{ opacity: 0 }}
         className={cn(
           "relative z-10 max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-4 shadow-2xl sm:p-6",
           className,
         )}
       >
+        {href ? (
+          <Link
+            href={href}
+            prefetch={false}
+            aria-label="打开独立页面"
+            title="打开独立页面"
+            className="absolute top-3 right-13 z-10 grid size-8 place-items-center rounded-full border border-neutral-200 bg-white text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+          >
+            <Maximize2 className="size-4" />
+          </Link>
+        ) : null}
         <button
           ref={closeButtonRef}
           type="button"

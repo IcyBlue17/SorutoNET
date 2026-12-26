@@ -60,14 +60,20 @@ export function loadCatalog<T>(
   }
 
   const promise = fetch(path, { headers: { accept: "application/json" } })
+    .catch(() => {
+      throw new Error("网络连接失败，请检查网络后重试");
+    })
     .then(async (response) => {
-      const json = (await response.json()) as {
+      const json = (await response.json().catch(() => null)) as {
         ok?: boolean;
         data?: unknown;
         error?: { message?: string };
-      };
+      } | null;
+      if (!json) {
+        throw new Error(`请求失败（HTTP ${response.status}）`);
+      }
       if (!response.ok || !json.ok) {
-        throw new Error(json?.error?.message ?? `请求失败 (${response.status})`);
+        throw new Error(json.error?.message ?? `请求失败（HTTP ${response.status}）`);
       }
       entries.set(path, {
         status: "success",
@@ -124,6 +130,7 @@ export function useCatalog<T>(
   data: T | undefined;
   loading: boolean;
   error: string | null;
+  retry: () => void;
 } {
   const entry = useSyncExternalStore(
     subscribeCatalog,
@@ -149,5 +156,8 @@ export function useCatalog<T>(
     data,
     loading: Boolean(path) && data === undefined && (!entry || entry.status === "loading"),
     error: entry?.status === "error" ? (entry.error ?? "加载失败") : null,
+    retry: () => {
+      if (path) void loadCatalog(path, { force: true }).catch(() => {});
+    },
   };
 }

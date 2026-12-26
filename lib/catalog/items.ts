@@ -1,5 +1,5 @@
-import { memo } from "./memo";
-import { CatalogError, getModule, getPartition, mediaUrl } from "./upstream";
+import { DERIVED_TTL_MS, memo } from "./memo";
+import { CatalogError, getModule, getPartition, getPartitionKey, mediaUrl } from "./upstream";
 import type {
   KaleidxGate,
   KaleidxModule,
@@ -57,8 +57,9 @@ function normalizeMap(entry: MapEntry): MapDetail {
   };
 }
 
-export function getMaps(region: RegionId): Promise<MapDetail[]> {
-  return memo(`maps:${region}`, 60_000, async () => {
+export async function getMaps(region: RegionId): Promise<MapDetail[]> {
+  const version = await getPartitionKey(region);
+  return memo(`maps:${region}:${version}`, DERIVED_TTL_MS, async () => {
     const payload = await getModule<MapsModule>(region, "maps");
     const raw = payload.maps ?? {};
     return Object.values(raw)
@@ -116,8 +117,9 @@ export async function getMapDetail(region: RegionId, id: number): Promise<MapDet
   return { region, map, musicTitles };
 }
 
-export function getTickets(region: RegionId): Promise<TicketEntry[]> {
-  return memo(`tickets:${region}`, 60_000, async () => {
+export async function getTickets(region: RegionId): Promise<TicketEntry[]> {
+  const version = await getPartitionKey(region);
+  return memo(`tickets:${region}:${version}`, DERIVED_TTL_MS, async () => {
     const payload = await getModule<TicketsModule>(region, "tickets");
     const raw = payload.items ?? {};
     return Object.values(raw)
@@ -136,8 +138,9 @@ export function ticketImageUrl(entry: TicketEntry): string | null {
   return null;
 }
 
-export function getKaleidx(region: RegionId): Promise<KaleidxGate[]> {
-  return memo(`kaleidx:${region}`, 60_000, async () => {
+export async function getKaleidx(region: RegionId): Promise<KaleidxGate[]> {
+  const version = await getPartitionKey(region);
+  return memo(`kaleidx:${region}:${version}`, DERIVED_TTL_MS, async () => {
     const payload = await getModule<KaleidxModule>(region, "kaleidx");
     const raw = payload.gates ?? {};
     return Object.values(raw)
@@ -159,9 +162,9 @@ export async function getKaleidxGate(region: RegionId, id: number): Promise<Kale
 }
 
 export const REF_TABLES = {
-  loginBonus: { module: "ref.loginBonus", label: "签到奖励", description: "登录 / 签到奖励表" },
-  closeness: { module: "ref.closeness", label: "亲密度奖励", description: "搭档亲密度奖励表" },
-  class: { module: "ref.class", label: "阶级表", description: "对战阶级与点数表" },
+  loginBonus: { module: "ref.loginBonus", label: "签到奖励", description: "签到集章可获得的奖励" },
+  closeness: { module: "ref.closeness", label: "亲密度奖励", description: "搭档亲密度提升时的奖励" },
+  class: { module: "ref.class", label: "阶级表", description: "友人对战各阶级的升降点数" },
 } as const;
 
 export type RefTableName = keyof typeof REF_TABLES;

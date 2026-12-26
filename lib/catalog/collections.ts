@@ -4,7 +4,7 @@ import {
   collectionKindConfig,
   parseRarity,
 } from "./kinds";
-import { memo } from "./memo";
+import { DERIVED_TTL_MS, memo } from "./memo";
 import { isKiraFrame } from "./kira-frames";
 import {
   CatalogError,
@@ -13,7 +13,9 @@ import {
   frameEffectUrls,
   getModule,
   getPartition,
+  getPartitionKey,
 } from "./upstream";
+import { normalizeSearchText } from "../search-text";
 import type {
   CollectionDetail,
   CollectionEntry,
@@ -27,10 +29,12 @@ import type {
 export interface ParsedCollection {
   kind: string;
   entries: CollectionEntry[];
+  byId: Map<number, CollectionEntry>;
   details: Map<number, CollectionDetail>;
   genres: { name: string; count: number }[];
-  moduleCount: number;
 }
+
+const nameCollator = new Intl.Collator("zh-Hans-CN");
 
 function cleanText(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -122,68 +126,72 @@ export async function getCollection(region: RegionId, kind: string): Promise<Par
     });
   }
 
-  return memo(`collection:${region}:${kind}`, 60_000, async () => {
-  const partition = await getPartition(region);
-  const payload = await getModule<CollectionModule>(region, `collections.${config.folder}`);
-  const items = Array.isArray(payload.items) ? payload.items : [];
+  const version = await getPartitionKey(region);
+  return memo(`collection:${region}:${kind}:${version}`, DERIVED_TTL_MS, async () => {
+    const partition = await getPartition(region);
+    const payload = await getModule<CollectionModule>(region, `collections.${config.folder}`);
+    const items = Array.isArray(payload.items) ? payload.items : [];
 
-  const seen = new Set<number>();
-  const entries: CollectionEntry[] = [];
-  const itemDetail = new Map<number, CollectionDetail>();
+    const seen = new Set<number>();
+    const entries: CollectionEntry[] = [];
+    const byId = new Map<number, CollectionEntry>();
+    const itemDetail = new Map<number, CollectionDetail>();
 
-  for (const raw of items) {
-    if (!raw || typeof raw !== "object") continue;
-    const item = raw as CollectionRawItem;
-    const id = parseId(item.id);
-    if (id === null || seen.has(id)) continue;
-    seen.add(id);
+    for (const raw of items) {
+      if (!raw || typeof raw !== "object") continue;
+      const item = raw as CollectionRawItem;
+      const id = parseId(item.id);
+      if (id === null || seen.has(id)) continue;
+      seen.add(id);
 
-    const name = typeof item.name === "string" ? item.name : "";
-    const detail =
-      item.detail && typeof item.detail === "object"
-        ? normalizeCollectionDetail(item.detail)
-        : null;
-    if (detail) itemDetail.set(id, detail);
+      const name = typeof item.name === "string" ? item.name : "";
+      const detail =
+        item.detail && typeof item.detail === "object"
+          ? normalizeCollectionDetail(item.detail)
+          : null;
+      if (detail) itemDetail.set(id, detail);
 
-    const effect = collectionEffect(kind, id, detail);
-    const defaultBackground =
-      kind === "frame" && (id === 1 || id === 0) ? defaultFrameBackgroundUrl() : undefined;
-    entries.push({
-      kind,
-      id,
-      name,
-      imageUrl: collectionImageUrlWithPattern(partition.collectionPattern, config, id),
-      detail,
-      ...(effect ? { effect } : {}),
-      ...(defaultBackground ? { defaultBackground } : {}),
-      rarity: parseRarity(detail?.rareType, detail?.genre),
-      isPseudo: isPseudoMenuEntry(id, name),
-      isDefault: id === 1,
-    });
-  }
-
-  const details = new Map(itemDetail);
-  const extra = payload.extraDetails;
-  if (extra && typeof extra === "object") {
-    for (const [key, rawDetail] of Object.entries(extra)) {
-      const id = Number.parseInt(key, 10);
-      if (!Number.isFinite(id) || details.has(id)) continue;
-      details.set(id, normalizeCollectionDetail(rawDetail));
+      const effect = collectionEffect(kind, id, detail);
+      const defaultBackground =
+        kind === "frame" && (id === 1 || id === 0) ? defaultFrameBackgroundUrl() : undefined;
+      const entry: CollectionEntry = {
+        kind,
+        id,
+        name,
+        imageUrl: collectionImageUrlWithPattern(partition.collectionPattern, config, id),
+        detail,
+        ...(effect ? { effect } : {}),
+        ...(defaultBackground ? { defaultBackground } : {}),
+        rarity: parseRarity(detail?.rareType, detail?.genre),
+        isPseudo: isPseudoMenuEntry(id, name),
+        isDefault: id === 1,
+      };
+      entries.push(entry);
+      byId.set(id, entry);
     }
-  }
 
-  const genreCounts = new Map<string, number>();
-  for (const entry of entries) {
-    if (entry.isPseudo) continue;
-    const genre = entry.detail?.genre;
-    if (!genre) continue;
-    genreCounts.set(genre, (genreCounts.get(genre) ?? 0) + 1);
-  }
-  const genres = [...genreCounts.entries()]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-Hans-CN"));
+    const details = new Map(itemDetail);
+    const extra = payload.extraDetails;
+    if (extra && typeof extra === "object") {
+      for (const [key, rawDetail] of Object.entries(extra)) {
+        const id = Number.parseInt(key, 10);
+        if (!Number.isFinite(id) || details.has(id)) continue;
+        details.set(id, normalizeCollectionDetail(rawDetail));
+      }
+    }
 
-  return { kind, entries, details, genres, moduleCount: entries.length };
+    const genreCounts = new Map<string, number>();
+    for (const entry of entries) {
+      if (entry.isPseudo) continue;
+      const genre = entry.detail?.genre;
+      if (!genre) continue;
+      genreCounts.set(genre, (genreCounts.get(genre) ?? 0) + 1);
+    }
+    const genres = [...genreCounts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || nameCollator.compare(a.name, b.name));
+
+    return { kind, entries, byId, details, genres };
   });
 }
 
@@ -209,6 +217,29 @@ export interface CollectionListResult {
   genres: { name: string; count: number }[];
 }
 
+const collectionHaystacks = new WeakMap<CollectionEntry, string>();
+
+function collectionHaystack(entry: CollectionEntry): string {
+  let text = collectionHaystacks.get(entry);
+  if (text === undefined) {
+    const detail = entry.detail;
+    text = normalizeSearchText(
+      [
+        String(entry.id),
+        entry.name,
+        detail?.name ?? "",
+        detail?.genre ?? "",
+        detail?.eventName ?? "",
+        detail?.releaseTagName ?? "",
+        detail?.normText ?? "",
+        detail?.rareType ?? "",
+      ].join("\n"),
+    );
+    collectionHaystacks.set(entry, text);
+  }
+  return text;
+}
+
 function runCollectionQuery(
   entries: CollectionEntry[],
   query: CollectionQuery,
@@ -218,7 +249,7 @@ function runCollectionQuery(
   "total" | "filteredTotal" | "page" | "pageSize" | "totalPages" | "items"
 > {
   const includePseudo = query.includePseudo === true;
-  const q = (query.q ?? "").trim().toLowerCase();
+  const q = normalizeSearchText((query.q ?? "").trim());
   const genre = (query.genre ?? "").trim();
   const sort = query.sort ?? "default";
 
@@ -229,22 +260,9 @@ function runCollectionQuery(
     list = list.filter((entry) => entry.detail?.genre === genre);
   }
   if (q) {
-    list = list.filter((entry) => {
-      if (String(entry.id).includes(q)) return true;
-      if (entry.name.toLowerCase().includes(q)) return true;
-      if (matchExtra(entry, q)) return true;
-      const detail = entry.detail;
-      if (!detail) return false;
-      const haystack = [
-        detail.name,
-        detail.genre,
-        detail.eventName,
-        detail.releaseTagName,
-        detail.normText,
-        detail.rareType,
-      ];
-      return haystack.some((value) => value && value.toLowerCase().includes(q));
-    });
+    list = list.filter(
+      (entry) => collectionHaystack(entry).includes(q) || matchExtra(entry, q),
+    );
   }
 
   if (sort === "id_asc") {
@@ -252,10 +270,7 @@ function runCollectionQuery(
   } else if (sort === "id_desc") {
     list.sort((a, b) => b.id - a.id);
   } else if (sort === "name") {
-    list.sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, "zh-Hans-CN") || a.id - b.id,
-    );
+    list.sort((a, b) => nameCollator.compare(a.name, b.name) || a.id - b.id);
   }
 
   const pageSize = Math.max(1, Math.min(200, Math.floor(query.pageSize ?? 48)));
@@ -285,7 +300,7 @@ export function queryCollection(
   const result = runCollectionQuery(collection.entries, query, (entry, q) => {
     if (entry.name === "") {
       const detailName = collection.details.get(entry.id)?.name;
-      return detailName ? detailName.toLowerCase().includes(q) : false;
+      return detailName ? normalizeSearchText(detailName).includes(q) : false;
     }
     return false;
   });
@@ -317,9 +332,9 @@ export async function queryAllCollections(
   );
   const entries = collections.flatMap((collection) => collection.entries);
   const result = runCollectionQuery(entries, query, (entry, q) => {
-    if (entry.kind.toLowerCase().includes(q)) return true;
+    if (normalizeSearchText(entry.kind).includes(q)) return true;
     const config = COLLECTION_KINDS[entry.kind];
-    return config ? config.label.toLowerCase().includes(q) : false;
+    return config ? normalizeSearchText(config.label).includes(q) : false;
   });
   return {
     region,
@@ -356,7 +371,7 @@ export async function getCollectible(
     throw new CatalogError(`未知的收藏品类型：${kind}`, { status: 400, code: "INVALID_KIND" });
   }
   const collection = await getCollection(region, kind);
-  const entry = collection.entries.find((item) => item.id === id);
+  const entry = collection.byId.get(id);
   const detail = collection.details.get(id) ?? entry?.detail ?? null;
   if (!entry && !detail) {
     throw new CatalogError(`未找到 ${config.label} #${id}`, {

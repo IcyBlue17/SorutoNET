@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
 
+import { getCollection } from "@/lib/catalog/collections";
 import { getMaps } from "@/lib/catalog/items";
+import { COLLECTION_KIND_ORDER } from "@/lib/catalog/kinds";
 import { getMusicCatalog } from "@/lib/catalog/music";
+import { getRootManifest } from "@/lib/catalog/upstream";
 import { SITE_URL } from "@/lib/seo";
 
 export const revalidate = 86400;
@@ -19,11 +22,12 @@ const STATIC_PATHS = [
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const lastModified = new Date();
+  const root = await getRootManifest().catch(() => null);
+  const lastModified = root?.generatedAt ? { lastModified: new Date(root.generatedAt) } : {};
   const entries: MetadataRoute.Sitemap = STATIC_PATHS.map(
     ({ path, priority, changeFrequency }) => ({
       url: `${SITE_URL}${path}`,
-      lastModified,
+      ...lastModified,
       changeFrequency,
       priority,
     }),
@@ -38,7 +42,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const song of songs.value.songs) {
       entries.push({
         url: `${SITE_URL}/music/${song.musicId}`,
-        lastModified,
+        ...lastModified,
         changeFrequency: "monthly",
         priority: 0.7,
       });
@@ -49,9 +53,25 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const map of maps.value) {
       entries.push({
         url: `${SITE_URL}/items/maps/${map.id}`,
-        lastModified,
+        ...lastModified,
         changeFrequency: "monthly",
         priority: 0.6,
+      });
+    }
+  }
+
+  const collections = await Promise.allSettled(
+    COLLECTION_KIND_ORDER.map((kind) => getCollection("sdgb", kind)),
+  );
+  for (const result of collections) {
+    if (result.status !== "fulfilled") continue;
+    for (const entry of result.value.entries) {
+      if (entry.isPseudo) continue;
+      entries.push({
+        url: `${SITE_URL}/collections/${entry.kind}/${entry.id}`,
+        ...lastModified,
+        changeFrequency: "monthly",
+        priority: 0.5,
       });
     }
   }
