@@ -13,7 +13,20 @@ const nextConfig: NextConfig = {
     "/api/card": ["./public/card-assets/**/*", "./public/kira-frames/**/*"],
     "/api/title": ["./public/card-assets/**/*"],
   },
+  // Vercel runs on glibc; skip the musl sharp binaries that can never load.
+  outputFileTracingExcludes: {
+    "/*": ["./node_modules/@img/*linuxmusl*/**/*"],
+  },
   async headers() {
+    // These pages depend only on the URL; let Vercel's CDN cache them to avoid cold starts.
+    const cachedPageSources = [
+      "/",
+      "/music",
+      "/music/:id",
+      "/collections/:kind/:id",
+      "/items",
+      "/items/:path*",
+    ];
     return [
       {
         source: "/(.*)",
@@ -50,6 +63,15 @@ const nextConfig: NextConfig = {
           { key: "Access-Control-Allow-Headers", value: "Content-Type" },
         ],
       },
+      ...cachedPageSources.map((source) => ({
+        source,
+        headers: [
+          {
+            key: "Vercel-CDN-Cache-Control",
+            value: "s-maxage=600, stale-while-revalidate=86400",
+          },
+        ],
+      })),
     ];
   },
   turbopack: {
