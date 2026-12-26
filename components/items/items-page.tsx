@@ -1,5 +1,5 @@
 import { ItemsBrowser } from "@/components/items/items-browser";
-import { resolveServerRegion } from "@/lib/catalog/region-server";
+import { parseRegion } from "@/lib/catalog/regions";
 import { isItemTab, itemsApiPath, type ItemTab } from "@/lib/item-tabs";
 import { loadItemsTab } from "@/lib/items-data";
 import { spText, type SearchParamsRecord } from "@/lib/params";
@@ -21,7 +21,7 @@ export async function ItemsPageContent({
       : table && isItemTab(table)
         ? table
         : initialTab;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
 
   let initial: CatalogInitial<unknown> | undefined;
   try {

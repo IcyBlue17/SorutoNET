@@ -19,7 +19,7 @@ import { useRegion, useRegionIntent } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
 import { withRegionParam } from "@/lib/client/url";
 import { COLLECTION_KINDS } from "@/lib/catalog/kinds";
-import { regionLabel } from "@/lib/catalog/regions";
+import { regionHref, regionLabel } from "@/lib/catalog/regions";
 import type { CollectionListResult } from "@/lib/catalog/collections";
 import type { CollectionEntry, RegionId } from "@/lib/catalog/types";
 import {
@@ -381,7 +381,7 @@ export function CollectionBrowser({
           key={`${selected.kind}-${selected.id}-${region}`}
           className="max-w-3xl"
           label="收藏品详情"
-          href={`/collections/${selected.kind}/${selected.id}`}
+          href={regionHref(`/collections/${selected.kind}/${selected.id}`, region)}
           onClose={() => setSelected(null)}
         >
           <CollectionDetailView item={selected} region={region} />

@@ -20,19 +20,23 @@ function subscribeRegion(callback: () => void): () => void {
   return () => window.removeEventListener(REGION_EVENT, callback);
 }
 
-export function setRegionClient(next: RegionId): void {
+export function saveRegionPreference(next: RegionId): void {
   memoryRegion = next;
+  storeRegionPreference(next);
+  window.dispatchEvent(new Event(REGION_EVENT));
+}
+
+export function setRegionClient(next: RegionId): void {
   const url = new URL(window.location.href);
   if (url.searchParams.has("region")) {
     url.searchParams.delete("region");
     // Passing null (not history.state) lets the router pick up the change in useSearchParams.
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }
-  storeRegionPreference(next);
-  window.dispatchEvent(new Event(REGION_EVENT));
+  saveRegionPreference(next);
 }
 
-/** Explicit ?region= wins over the saved preference, same as resolveServerRegion. */
+/** Explicit ?region= wins over the saved preference. */
 export function useRegion(initialRegion?: RegionId): RegionId {
   const paramRegion = useSearchParams().get("region");
   const preferred = useSyncExternalStore(

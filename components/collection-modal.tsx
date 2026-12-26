@@ -5,6 +5,7 @@ import { DetailModal } from "@/components/detail-modal";
 import { LoadError } from "@/components/load-error";
 import { ModalLoading } from "@/components/modal-loading";
 import { useCatalog } from "@/lib/client/catalog-cache";
+import { regionHref } from "@/lib/catalog/regions";
 import type { RegionId } from "@/lib/catalog/types";
 import type { CollectionDetailResult } from "@/lib/catalog/collections";
 
@@ -26,7 +27,7 @@ export function CollectionModal({ region, kind, id, onClose }: CollectionModalPr
       key={`${region}-${kind}-${id}`}
       className="max-w-3xl"
       label="收藏品详情"
-      href={`/collections/${kind}/${id}`}
+      href={regionHref(`/collections/${kind}/${id}`, region)}
       onClose={onClose}
     >
       {data ? (

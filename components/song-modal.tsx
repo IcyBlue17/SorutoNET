@@ -5,6 +5,7 @@ import { LoadError } from "@/components/load-error";
 import { ModalLoading } from "@/components/modal-loading";
 import { MusicDetailView } from "@/components/music-detail-view";
 import { useCatalog } from "@/lib/client/catalog-cache";
+import { regionHref } from "@/lib/catalog/regions";
 import type { RegionId, SongDetail } from "@/lib/catalog/types";
 
 interface SongModalProps {
@@ -22,7 +23,7 @@ export function SongModal({ region, songId, onClose }: SongModalProps) {
       key={`${region}-${songId}`}
       className="max-w-4xl"
       label="乐曲详情"
-      href={`/music/${songId}`}
+      href={regionHref(`/music/${songId}`, region)}
       onClose={onClose}
     >
       {data ? (

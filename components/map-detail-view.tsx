@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table";
 import type { MapDetail } from "@/lib/catalog/items";
 import { lockLabel } from "@/lib/catalog/kinds";
-import { regionLabel } from "@/lib/catalog/regions";
+import { regionHref, regionLabel } from "@/lib/catalog/regions";
 import type { MapTreasureRef, RegionId } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
@@ -44,11 +44,13 @@ const refChipClass =
 function MusicAction({
   musicId,
   label,
+  region,
   className,
   onOpenMusic,
 }: {
   musicId: number;
   label: string;
+  region: RegionId;
   className?: string;
   onOpenMusic?: (musicId: number) => void;
 }) {
@@ -61,7 +63,7 @@ function MusicAction({
       {label}
     </button>
   ) : (
-    <Link href={`/music/${musicId}`} className={className ?? "text-primary hover:underline"}>
+    <Link href={regionHref(`/music/${musicId}`, region)} className={className ?? "text-primary hover:underline"}>
       {label}
     </Link>
   );
@@ -71,11 +73,13 @@ function CollectionAction({
   kind,
   id,
   label,
+  region,
   onOpenCollection,
 }: {
   kind: string;
   id: number;
   label: string;
+  region: RegionId;
   onOpenCollection?: (kind: string, id: number) => void;
 }) {
   return onOpenCollection ? (
@@ -87,7 +91,7 @@ function CollectionAction({
       {label}
     </button>
   ) : (
-    <Link href={`/collections/${kind}/${id}`} className={refChipClass}>
+    <Link href={regionHref(`/collections/${kind}/${id}`, region)} className={refChipClass}>
       {label}
     </Link>
   );
@@ -131,6 +135,7 @@ export function MapDetailView({
           kind={kind}
           id={ref.id}
           label={ref.str || `#${ref.id}`}
+          region={region}
           onOpenCollection={onOpenCollection}
         />
       );
@@ -141,6 +146,7 @@ export function MapDetailView({
           key={index}
           musicId={ref.id}
           label={musicLabel(ref.id, ref.str)}
+          region={region}
           className={refChipClass}
           onOpenMusic={onOpenMusic}
         />
@@ -153,6 +159,7 @@ export function MapDetailView({
           key={index}
           musicId={musicId}
           label={ref.str || musicLabel(musicId)}
+          region={region}
           className={refChipClass}
           onOpenMusic={onOpenMusic}
         />
@@ -160,7 +167,7 @@ export function MapDetailView({
     }
     if (field === "Gate") {
       return (
-        <Link key={index} href="/items/kaleidx" className={refChipClass}>
+        <Link key={index} href={regionHref("/items/kaleidx", region)} className={refChipClass}>
           {ref.str || `门 #${ref.id}`}
         </Link>
       );
@@ -284,6 +291,7 @@ export function MapDetailView({
                 key={musicId}
                 musicId={musicId}
                 label={musicLabel(musicId)}
+                region={region}
                 className="rounded-md border border-border/60 bg-neutral-50 px-2 py-1 text-xs transition-colors hover:border-neutral-400"
                 onOpenMusic={onOpenMusic}
               />
@@ -318,6 +326,7 @@ export function MapDetailView({
                         <MusicAction
                           musicId={task.musicId}
                           label={musicLabel(task.musicId, task.name)}
+                          region={region}
                           onOpenMusic={onOpenMusic}
                         />
                       ) : (
@@ -368,6 +377,7 @@ export function MapDetailView({
                         <MusicAction
                           musicId={musicRef.id}
                           label={musicLabel(musicRef.id, treasure.itemName || treasure.name)}
+                          region={region}
                           onOpenMusic={onOpenMusic}
                         />
                       ) : (

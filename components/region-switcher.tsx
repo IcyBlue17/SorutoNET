@@ -1,18 +1,38 @@
 "use client";
 
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+
 import { pressPop } from "@/lib/client/motion";
-import { setRegionClient, signalRegionIntent, useRegion } from "@/lib/client/region-store";
-import { REGIONS } from "@/lib/catalog/regions";
+import {
+  saveRegionPreference,
+  setRegionClient,
+  signalRegionIntent,
+  useRegion,
+} from "@/lib/client/region-store";
+import { parseRegion, REGIONS, regionHref } from "@/lib/catalog/regions";
 import type { RegionId } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
+// Detail pages are rendered on the server for the region in the URL.
+const DETAIL_PAGE = /^\/(?:music|items\/maps|collections\/[^/]+)\/[^/]+$/;
+
 export function RegionSwitcher() {
-  const region = useRegion();
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const isDetail = DETAIL_PAGE.test(pathname);
+  const preferred = useRegion();
+  const region = isDetail ? parseRegion(searchParams.get("region")) : preferred;
 
   function switchRegion(nextRegion: RegionId, element: HTMLElement) {
     if (nextRegion === region) return;
     pressPop(element);
-    setRegionClient(nextRegion);
+    if (isDetail) {
+      saveRegionPreference(nextRegion);
+      router.replace(regionHref(pathname, nextRegion), { scroll: false });
+    } else {
+      setRegionClient(nextRegion);
+    }
   }
 
   return (

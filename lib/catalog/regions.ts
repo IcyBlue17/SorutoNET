@@ -46,3 +46,8 @@ export function regionConfig(id: RegionId): RegionConfig {
 export function regionLabel(id: RegionId): string {
   return regionConfig(id).label;
 }
+
+/** Server-rendered pages take their region from the URL alone, so links to non-default regions must carry it. */
+export function regionHref(path: string, region: RegionId): string {
+  return region === DEFAULT_REGION ? path : `${path}?region=${region}`;
+}

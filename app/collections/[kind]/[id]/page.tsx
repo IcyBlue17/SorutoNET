@@ -8,7 +8,7 @@ import { CollectionDetailView } from "@/components/collection-detail-view";
 import { getCollectible } from "@/lib/catalog/collections";
 import { isCollectionKind } from "@/lib/catalog/kinds";
 import { CatalogError } from "@/lib/catalog/upstream";
-import { resolveServerRegion } from "@/lib/catalog/region-server";
+import { parseRegion, regionHref } from "@/lib/catalog/regions";
 import { parseId, spText } from "@/lib/params";
 import { breadcrumbJsonLd, buildPageMetadata, collectibleJsonLd } from "@/lib/seo";
 
@@ -40,7 +40,7 @@ export async function generateMetadata({
     });
   }
   const sp = await searchParams;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
   const item = await getCollectible(region, kind, id).catch(() => null);
   if (!item) {
     return buildPageMetadata({
@@ -74,7 +74,7 @@ export default async function CollectionDetailPage({
   if (id === null) notFound();
 
   const sp = await searchParams;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
   const item = await getCollectible(region, kind, id).catch((error: unknown) => {
     if (error instanceof CatalogError && error.status === 404) notFound();
     throw error;
@@ -83,7 +83,7 @@ export default async function CollectionDetailPage({
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-8 sm:px-6">
       <Link
-        href="/"
+        href={regionHref("/", region)}
         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" />

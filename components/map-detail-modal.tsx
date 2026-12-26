@@ -9,6 +9,7 @@ import { MapDetailView } from "@/components/map-detail-view";
 import { ModalLoading } from "@/components/modal-loading";
 import { SongModal } from "@/components/song-modal";
 import { useCatalog } from "@/lib/client/catalog-cache";
+import { regionHref } from "@/lib/catalog/regions";
 import type { MapDetailResult } from "@/lib/catalog/items";
 import type { RegionId } from "@/lib/catalog/types";
 
@@ -31,7 +32,7 @@ export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) 
         key={`${region}-${mapId}`}
         className="max-w-4xl"
         label="地图详情"
-        href={`/items/maps/${mapId}`}
+        href={regionHref(`/items/maps/${mapId}`, region)}
         onClose={onClose}
       >
         {data ? (

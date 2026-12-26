@@ -6,7 +6,7 @@ import { buildPageMetadata, SITE_DEFAULT_TITLE } from "@/lib/seo";
 import { CollectionBrowser, CollectionBrowserSkeleton } from "@/components/collection-browser";
 import { listCollectibles, queryAllCollections } from "@/lib/catalog/collections";
 import type { CollectionListResult } from "@/lib/catalog/collections";
-import { resolveServerRegion } from "@/lib/catalog/region-server";
+import { parseRegion } from "@/lib/catalog/regions";
 import {
   collectionApiPath,
   collectionQueryOptions,
@@ -45,7 +45,7 @@ async function CollectionBrowserLoader({
 }) {
   const sp = await searchParams;
   const params = searchParamsRecordToUrlSearchParams(sp);
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
   const state = collectionQueryStateFromSearchParams(params);
 
   let initialData: CatalogInitial<CollectionListResult> | undefined;

@@ -7,8 +7,7 @@ import { JsonLd } from "@/components/json-ld";
 import { MusicDetailView } from "@/components/music-detail-view";
 import { getSong } from "@/lib/catalog/music";
 import { CatalogError } from "@/lib/catalog/upstream";
-import { regionLabel } from "@/lib/catalog/regions";
-import { resolveServerRegion } from "@/lib/catalog/region-server";
+import { parseRegion, regionHref } from "@/lib/catalog/regions";
 import { parseId, spText } from "@/lib/params";
 import { breadcrumbJsonLd, buildPageMetadata, songJsonLd } from "@/lib/seo";
 
@@ -24,7 +23,7 @@ export async function generateMetadata({
   const { id: rawId } = await params;
   const id = parseId(rawId);
   const sp = await searchParams;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
   if (id === null) {
     return buildPageMetadata({
       title: "乐曲未找到 · 舞萌DX",
@@ -68,7 +67,7 @@ export default async function MusicDetailPage({
   const { id: rawId } = await params;
   const id = parseId(rawId);
   const sp = await searchParams;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
 
   if (id === null) notFound();
 
@@ -80,11 +79,11 @@ export default async function MusicDetailPage({
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-8 sm:px-6">
       <Link
-        href="/music"
+        href={regionHref("/music", region)}
         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" />
-        返回乐曲查询（{regionLabel(region)}）
+        返回乐曲查询
       </Link>
       <JsonLd data={songJsonLd(song)} />
       <JsonLd

@@ -22,7 +22,7 @@ import {
 import { useRegion, useRegionIntent } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
 import { withRegionParam } from "@/lib/client/url";
-import { regionLabel } from "@/lib/catalog/regions";
+import { regionHref, regionLabel } from "@/lib/catalog/regions";
 import type { MusicFacets, MusicListResult } from "@/lib/catalog/music";
 import { buildApiPath, type CatalogInitial } from "@/lib/query";
 import type { RegionId, SongDetail } from "@/lib/catalog/types";
@@ -239,7 +239,7 @@ export function MusicBrowser({
           key={`${region}-${selected.musicId}`}
           className="max-w-4xl"
           label="乐曲详情"
-          href={`/music/${selected.musicId}`}
+          href={regionHref(`/music/${selected.musicId}`, region)}
           onClose={() => setSelected(null)}
         >
           <MusicDetailView song={selected} region={region} />

@@ -7,7 +7,7 @@ import { JsonLd } from "@/components/json-ld";
 import { MapDetailView } from "@/components/map-detail-view";
 import { getMapDetail } from "@/lib/catalog/items";
 import { CatalogError } from "@/lib/catalog/upstream";
-import { resolveServerRegion } from "@/lib/catalog/region-server";
+import { parseRegion, regionHref } from "@/lib/catalog/regions";
 import { parseId, spText } from "@/lib/params";
 import { breadcrumbJsonLd, buildPageMetadata } from "@/lib/seo";
 
@@ -31,7 +31,7 @@ export async function generateMetadata({
     });
   }
   const sp = await searchParams;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
   const detail = await getMapDetail(region, id).catch(() => null);
   if (!detail) {
     return buildPageMetadata({
@@ -61,7 +61,7 @@ export default async function MapDetailPage({
   const { id: rawId } = await params;
   const id = parseId(rawId);
   const sp = await searchParams;
-  const region = await resolveServerRegion(spText(sp, "region"));
+  const region = parseRegion(spText(sp, "region"));
   if (id === null) notFound();
 
   const { map, musicTitles } = await getMapDetail(region, id).catch((error: unknown) => {
@@ -72,7 +72,7 @@ export default async function MapDetailPage({
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-8 sm:px-6">
       <Link
-        href="/items"
+        href={regionHref("/items", region)}
         className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="size-3.5" />
