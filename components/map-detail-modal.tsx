@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { CollectionModal } from "@/components/collection-modal";
 import { DetailModal } from "@/components/detail-modal";
+import { LoadError } from "@/components/load-error";
 import { MapDetailView } from "@/components/map-detail-view";
 import { ModalLoading } from "@/components/modal-loading";
 import { SongModal } from "@/components/song-modal";
@@ -18,7 +19,7 @@ interface MapDetailModalProps {
 }
 
 export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) {
-  const { data, error } = useCatalog<MapDetailResult>(
+  const { data, error, retry } = useCatalog<MapDetailResult>(
     `/api/v1/items/maps/${mapId}?region=${region}`,
   );
   const [musicId, setMusicId] = useState<number | null>(null);
@@ -30,6 +31,7 @@ export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) 
         key={`${region}-${mapId}`}
         className="max-w-4xl"
         label="地图详情"
+        href={`/items/maps/${mapId}`}
         onClose={onClose}
       >
         {data ? (
@@ -41,7 +43,7 @@ export function MapDetailModal({ mapId, region, onClose }: MapDetailModalProps) 
             onOpenCollection={(kind, id) => setCollectionRef({ kind, id })}
           />
         ) : error ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">{error}</p>
+          <LoadError message={error} onRetry={retry} />
         ) : (
           <ModalLoading label="正在加载地图…" />
         )}

@@ -50,22 +50,22 @@ const COLUMNS: Record<RefTableName, Column[]> = {
     { label: "ID", render: (row) => <span className="font-mono">{row.id ?? row.key}</span> },
     { label: "名称", render: (row) => str(row.name) },
     { label: "类型", render: (row) => str(row.bonusTypeName ?? row.bonusType) },
-    { label: "itemID", render: (row) => <span className="font-mono">{str(row.itemID)}</span> },
-    { label: "maxPoint", render: (row) => str(row.maxPoint) },
+    { label: "道具 ID", render: (row) => <span className="font-mono">{str(row.itemID)}</span> },
+    { label: "所需点数", render: (row) => str(row.maxPoint) },
     {
       label: "对象",
       render: (row) =>
         str(row.partner ?? row.frame ?? row.plate ?? row.title ?? row.icon),
     },
     { label: "开放活动", render: (row) => str(row.openEvent) },
-    { label: "网络开放", render: (row) => str(row.netOpen) },
+    { label: "开放版本", render: (row) => str(row.netOpen) },
   ],
   closeness: [
     { label: "ID", render: (row) => <span className="font-mono">{row.id ?? row.key}</span> },
     { label: "搭档", render: (row) => str(row.partner) },
     { label: "亲密度", render: (row) => str(row.closeness) },
     { label: "奖励类型", render: (row) => str(row.rewardTypeName ?? row.rewardType) },
-    { label: "itemID", render: (row) => <span className="font-mono">{str(row.itemID)}</span> },
+    { label: "道具 ID", render: (row) => <span className="font-mono">{str(row.itemID)}</span> },
     { label: "奖励", render: (row) => pickItemName(row) },
   ],
   class: [
@@ -80,7 +80,7 @@ const COLUMNS: Record<RefTableName, Column[]> = {
     { label: "上级负", render: (row) => str(row.loseUpperClass) },
     { label: "下级胜", render: (row) => str(row.winLowerClass) },
     { label: "下级负", render: (row) => str(row.loseLowerClass) },
-    { label: "Boss", render: (row) => str(row.boss) },
+    { label: "Boss 条件", render: (row) => str(row.boss) },
     { label: "NPC 基准", render: (row) => str(row.npcBase) },
   ],
 };

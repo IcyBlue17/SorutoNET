@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { buildPageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 
-import { ItemsBrowser, ItemsBrowserSkeleton } from "@/components/items/items-browser";
+import { ItemsBrowserSkeleton } from "@/components/items/items-browser";
+import { ItemsPageContent } from "@/components/items/items-page";
+import type { SearchParamsRecord } from "@/lib/params";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "舞萌DX 地图查询",
@@ -11,10 +13,14 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/items/maps",
 });
 
-export default function MapsPage() {
+export default function MapsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParamsRecord>;
+}) {
   return (
     <Suspense fallback={<ItemsBrowserSkeleton />}>
-      <ItemsBrowser initialTab="maps" />
+      <ItemsPageContent searchParams={searchParams} initialTab="maps" />
     </Suspense>
   );
 }

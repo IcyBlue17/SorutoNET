@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { DetailModal } from "@/components/detail-modal";
+import { LoadError } from "@/components/load-error";
 import { Pagination } from "@/components/pagination";
 import { TitleImage } from "@/components/title-image";
 import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
@@ -55,7 +56,7 @@ export function CollectiblePickerModal({
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const path = pickerListPath(kind, region, q, page);
-  const { data, loading, error } = useCatalog<CollectionListResult>(path);
+  const { data, loading, error, retry } = useCatalog<CollectionListResult>(path);
 
   return (
     <DetailModal className="max-w-3xl" label={`选择${label}`} onClose={onClose}>
@@ -83,7 +84,9 @@ export function CollectiblePickerModal({
             key={q}
             name="q"
             defaultValue={q}
-            placeholder="搜索名称 / ID..."
+            placeholder="搜索名称或 ID"
+            autoFocus
+            enterKeyHint="search"
             aria-label={`搜索${label}`}
             className="h-10 w-full rounded-xl border border-neutral-900/80 bg-white pr-3 pl-10 text-sm text-neutral-900 outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-neutral-900/10"
           />
@@ -93,7 +96,7 @@ export function CollectiblePickerModal({
         </form>
 
         {error ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">{error}</p>
+          <LoadError message={error} onRetry={retry} />
         ) : !data ? (
           loading ? (
             <div className={cn("grid gap-3", gridClass(kind))}>
@@ -117,7 +120,7 @@ export function CollectiblePickerModal({
           ) : null
         ) : data.items.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted-foreground">
-            没有找到符合条件的条目。
+            没有找到符合条件的收藏品，换个关键词试试。
           </p>
         ) : (
           <div className={cn("grid gap-3", gridClass(kind))}>

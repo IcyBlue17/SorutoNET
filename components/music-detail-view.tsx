@@ -3,6 +3,7 @@ import { Clock3, Download, Gauge, Headphones, Music2, Users } from "lucide-react
 import { AudioPlayer } from "@/components/audio-player";
 import { CatalogImage } from "@/components/catalog-image";
 import { DifficultyBadge, MusicTypeBadge, TagBadge } from "@/components/badges";
+import { lockLabel } from "@/lib/catalog/kinds";
 import type { ChartNotes, RegionId, SongDetail } from "@/lib/catalog/types";
 
 function NotesGrid({ notes, title }: { notes: ChartNotes; title?: string }) {
@@ -41,10 +42,14 @@ function formatDuration(seconds?: number): string | null {
 interface MusicDetailViewProps {
   song: SongDetail;
   region: RegionId;
+  headingLevel?: 1 | 2;
 }
 
 /** Shared song detail body used by the modal and the deep-link page. */
-export function MusicDetailView({ song, region }: MusicDetailViewProps) {
+export function MusicDetailView({ song, region, headingLevel = 2 }: MusicDetailViewProps) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
+  const showLock = Boolean(song.lockName && song.lockName !== "Unlock");
+
   return (
     <div className="space-y-5">
       <div className="grid items-start gap-4 sm:grid-cols-[160px_minmax(0,1fr)]">
@@ -55,7 +60,7 @@ export function MusicDetailView({ song, region }: MusicDetailViewProps) {
         </div>
 
         <div className="min-w-0 space-y-4">
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 sm:pr-16">
             <div className="flex flex-wrap items-center gap-1.5">
               <MusicTypeBadge type={song.type} />
               {song.versionTitle ? <TagBadge>{song.versionTitle}</TagBadge> : null}
@@ -65,7 +70,9 @@ export function MusicDetailView({ song, region }: MusicDetailViewProps) {
               ) : null}
               {song.alwaysOpen ? <TagBadge>常时开放</TagBadge> : null}
             </div>
-            <h2 className="text-xl font-semibold tracking-tight break-words">{song.title}</h2>
+            <Heading className="text-xl font-semibold tracking-tight break-words">
+              {song.title}
+            </Heading>
             <p className="text-sm text-muted-foreground">{song.artist || "—"}</p>
           </div>
 
@@ -112,10 +119,10 @@ export function MusicDetailView({ song, region }: MusicDetailViewProps) {
             </div>
           ) : null}
 
-          {song.eventName || song.lockName ? (
+          {song.eventName || showLock ? (
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {song.eventName ? <span>活动：{song.eventName}</span> : null}
-              {song.lockName ? <span>解锁：{song.lockName}</span> : null}
+              {showLock ? <span>解锁：{lockLabel(song.lockName)}</span> : null}
             </div>
           ) : null}
 
@@ -177,7 +184,7 @@ export function MusicDetailView({ song, region }: MusicDetailViewProps) {
                       </div>
                     </div>
                     <div className="mt-1 text-sm font-normal text-muted-foreground">
-                      {chart.designer ? `谱师：${chart.designer}` : "谱师未知"}
+                      {chart.designer ? `谱师：${chart.designer}` : "谱师：未公开"}
                       {chart.versionTitle
                         ? ` · 版本 ${chart.versionTitle}`
                         : chart.version !== undefined

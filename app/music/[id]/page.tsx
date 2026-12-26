@@ -94,7 +94,7 @@ export default async function MusicDetailPage({
           { name: song.title, path: `/music/${song.musicId}` },
         ])}
       />
-      <MusicDetailView song={song} region={region} />
+      <MusicDetailView song={song} region={region} headingLevel={1} />
     </div>
   );
 }

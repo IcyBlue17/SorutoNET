@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, Volume2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -32,6 +32,14 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
     return () => {
       if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
     };
+  }, []);
+
+  // Metadata of a server-rendered <audio> can arrive before hydration attaches onLoadedMetadata.
+  const attachAudio = useCallback((audio: HTMLAudioElement | null) => {
+    audioRef.current = audio;
+    if (audio && audio.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      setDuration(audio.duration || 0);
+    }
   }, []);
 
   function clearRetryTimer() {
@@ -69,7 +77,6 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
     if (audio.paused) {
       try {
         await audio.play();
-        setPlaying(true);
       } catch {
         // AbortError / NotAllowedError are not media failures; only show failure when
         // the media element itself reports an error.
@@ -77,7 +84,6 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
       }
     } else {
       audio.pause();
-      setPlaying(false);
     }
   }
 
@@ -88,8 +94,6 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
     setCurrent(value);
   }
 
-  const progress = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
-
   return (
     <div
       className={cn(
@@ -98,7 +102,7 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
       )}
     >
       <audio
-        ref={audioRef}
+        ref={attachAudio}
         src={src}
         preload="metadata"
         onLoadedMetadata={(event) => {
@@ -106,6 +110,8 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
           setFailed(false);
         }}
         onCanPlay={() => setFailed(false)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
         onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)}
         onEnded={() => {
           setPlaying(false);
@@ -137,20 +143,18 @@ export function AudioPlayer({ src, title, className }: AudioPlayerProps) {
             {formatTime(current)} / {formatTime(duration)}
           </span>
         </div>
-        <div
-          className="group relative h-2 cursor-pointer rounded-full bg-neutral-200"
-          onClick={(event) => {
-            if (duration <= 0) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            const ratio = (event.clientX - rect.left) / rect.width;
-            seek(Math.max(0, Math.min(duration, ratio * duration)));
-          }}
-        >
-          <div
-            className="h-full rounded-full bg-neutral-900"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
+        <input
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={current}
+          disabled={duration <= 0}
+          aria-label="播放进度"
+          aria-valuetext={`${formatTime(current)} / ${formatTime(duration)}`}
+          onChange={(event) => seek(Number(event.target.value))}
+          className="block h-2 w-full cursor-pointer accent-neutral-900 disabled:cursor-default"
+        />
       </div>
 
       <Volume2 className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden />

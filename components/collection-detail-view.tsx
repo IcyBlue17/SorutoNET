@@ -10,10 +10,15 @@ import { cn } from "@/lib/utils";
 interface CollectionDetailViewProps {
   item: CollectionEntry;
   region: RegionId;
+  headingLevel?: 1 | 2;
 }
 
 /** Shared collection detail body used by the modal and the deep-link page. */
-export function CollectionDetailView({ item, region }: CollectionDetailViewProps) {
+export function CollectionDetailView({
+  item,
+  region,
+  headingLevel = 2,
+}: CollectionDetailViewProps) {
   const config = COLLECTION_KINDS[item.kind];
   const label = config?.label ?? item.kind;
   const detail = item.detail;
@@ -26,11 +31,10 @@ export function CollectionDetailView({ item, region }: CollectionDetailViewProps
   const hasImage = Boolean(
     isTitle || isKira || isDefaultFrame || (config?.hasImage && item.imageUrl),
   );
+  const Heading = headingLevel === 1 ? "h1" : "h2";
 
   const rows: Array<[string, string]> = [];
   rows.push(["ID", String(item.id)]);
-  rows.push(["类型", label]);
-  rows.push(["名称", name]);
   if (detail?.genre) rows.push(["分类", detail.genre]);
   if (detail?.eventName) rows.push(["活动", detail.eventName]);
   if (detail?.releaseTagName) rows.push(["实装版本", detail.releaseTagName]);
@@ -60,7 +64,7 @@ export function CollectionDetailView({ item, region }: CollectionDetailViewProps
             : item.kind === "frame"
               ? "aspect-[1080/452]"
               : wide
-                ? "aspect-[720/200]"
+                ? "aspect-[720/116]"
                 : "aspect-square",
         )}
       >
@@ -110,8 +114,8 @@ export function CollectionDetailView({ item, region }: CollectionDetailViewProps
 
   return (
     <div className="space-y-4">
-      <div className="pr-8">
-        <h2 className="text-lg font-semibold tracking-tight">{name}</h2>
+      <div className="pr-20">
+        <Heading className="text-lg font-semibold tracking-tight">{name}</Heading>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <span className="rounded-full border border-border bg-neutral-50 px-2 py-0.5 text-[11px] text-muted-foreground">
             {label}

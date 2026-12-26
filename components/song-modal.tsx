@@ -1,6 +1,7 @@
 "use client";
 
 import { DetailModal } from "@/components/detail-modal";
+import { LoadError } from "@/components/load-error";
 import { ModalLoading } from "@/components/modal-loading";
 import { MusicDetailView } from "@/components/music-detail-view";
 import { useCatalog } from "@/lib/client/catalog-cache";
@@ -14,19 +15,20 @@ interface SongModalProps {
 
 /** Opens a song detail modal by fetching its detail from the API (used outside the music list). */
 export function SongModal({ region, songId, onClose }: SongModalProps) {
-  const { data, error } = useCatalog<SongDetail>(`/api/v1/music/${songId}?region=${region}`);
+  const { data, error, retry } = useCatalog<SongDetail>(`/api/v1/music/${songId}?region=${region}`);
 
   return (
     <DetailModal
       key={`${region}-${songId}`}
       className="max-w-4xl"
       label="乐曲详情"
+      href={`/music/${songId}`}
       onClose={onClose}
     >
       {data ? (
         <MusicDetailView song={data} region={region} />
       ) : error ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">{error}</p>
+        <LoadError message={error} onRetry={retry} />
       ) : (
         <ModalLoading label="正在加载乐曲…" />
       )}

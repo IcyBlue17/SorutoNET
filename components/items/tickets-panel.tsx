@@ -10,19 +10,37 @@ import { useCatalog } from "@/lib/client/catalog-cache";
 import { useReveal } from "@/lib/client/use-reveal";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { RegionId, TicketEntry } from "@/lib/catalog/types";
+import { itemsApiPath } from "@/lib/item-tabs";
+import type { CatalogInitial } from "@/lib/query";
 
-interface TicketsResponse {
+export interface TicketsResponse {
   region: RegionId;
   count: number;
   tickets: Array<TicketEntry & { imageUrl?: string | null }>;
 }
 
-export function TicketsPanel({ region }: { region: RegionId }) {
+const TICKET_KIND_LABELS: Record<string, string> = {
+  Paid: "付费",
+  Event: "活动",
+  Free: "免费",
+  Link: "联动",
+  ShopWeekly: "每周兑换",
+  ShopChara: "伙伴兑换",
+};
+
+export function TicketsPanel({
+  region,
+  initial,
+}: {
+  region: RegionId;
+  initial?: CatalogInitial<TicketsResponse>;
+}) {
   const { data, error, retry } = useCatalog<TicketsResponse>(
-    `/api/v1/items/tickets?region=${region}`,
+    itemsApiPath("tickets", region),
+    initial,
   );
   const gridRef = useRef<HTMLDivElement>(null);
-  useReveal(gridRef, data ? `${region}:${data.tickets.length}` : "empty");
+  useReveal(gridRef, data ? `${region}:${data.tickets.length}` : "empty", Boolean(initial));
 
   if (error) {
     return <LoadError message={error} onRetry={retry} />;
@@ -68,29 +86,30 @@ export function TicketsPanel({ region }: { region: RegionId }) {
                     {ticket.detail || "—"}
                   </p>
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {ticket.kind ? <TagBadge>{ticket.kind}</TagBadge> : null}
-                    {ticket.isMoney ? <TagBadge>金币票</TagBadge> : null}
+                    {ticket.kind && ticket.kind !== "None" ? (
+                      <TagBadge>{TICKET_KIND_LABELS[ticket.kind] ?? ticket.kind}</TagBadge>
+                    ) : null}
                   </div>
                 </div>
               </div>
               <dl className="grid grid-cols-2 gap-2 border-t border-border/50 p-3 text-xs">
                 <div>
-                  <dt className="text-muted-foreground">区域前进</dt>
+                  <dt className="text-muted-foreground">区域前进倍率</dt>
                   <dd className="font-medium tabular-nums">{ticket.areaPercent ?? "—"}%</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">伙伴倍率</dt>
+                  <dt className="text-muted-foreground">旅行伙伴倍率</dt>
                   <dd className="font-medium tabular-nums">
                     {ticket.charaMagnification ?? "—"}%
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">所需点数 / 币</dt>
+                  <dt className="text-muted-foreground">消耗 CREDIT</dt>
                   <dd className="font-medium tabular-nums">{ticket.creditNum ?? "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-muted-foreground">最大数量</dt>
-                  <dd className="font-medium tabular-nums">{ticket.maxCount ?? 0}</dd>
+                  <dt className="text-muted-foreground">持有上限</dt>
+                  <dd className="font-medium tabular-nums">{ticket.maxCount ? ticket.maxCount : "—"}</dd>
                 </div>
               </dl>
             </Card>
