@@ -8,18 +8,22 @@ import { useCatalog } from "@/lib/client/catalog-cache";
 import { useReveal } from "@/lib/client/use-reveal";
 import type { RefTableName } from "@/lib/catalog/items";
 import type { RegionId } from "@/lib/catalog/types";
+import { itemsApiPath } from "@/lib/item-tabs";
+import type { CatalogInitial } from "@/lib/query";
 
 interface RefPanelProps {
   region: RegionId;
   table: RefTableName;
+  initial?: CatalogInitial<RefTableResult>;
 }
 
-export function RefPanel({ region, table }: RefPanelProps) {
+export function RefPanel({ region, table, initial }: RefPanelProps) {
   const { data, error, retry } = useCatalog<RefTableResult>(
-    `/api/v1/items/ref/${table}?region=${region}`,
+    itemsApiPath(table, region),
+    initial,
   );
   const wrapRef = useRef<HTMLDivElement>(null);
-  useReveal(wrapRef, data ? `${region}:${table}:${data.count}` : "empty");
+  useReveal(wrapRef, data ? `${region}:${table}:${data.count}` : "empty", Boolean(initial));
 
   if (error) {
     return <LoadError message={error} onRetry={retry} />;

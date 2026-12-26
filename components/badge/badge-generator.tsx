@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, RotateCcw } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
@@ -9,6 +9,7 @@ import { TitleImage } from "@/components/title-image";
 import { Button } from "@/components/ui/button";
 import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
 import { useRegion } from "@/lib/client/region-store";
+import { CLASS_LABELS, DAN_LABELS } from "@/lib/catalog/kinds";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { CollectionDetailResult } from "@/lib/catalog/collections";
 import type { RegionId } from "@/lib/catalog/types";
@@ -32,7 +33,7 @@ const cardClass =
 
 const PICKER_LABELS: Record<PickerKind, string> = {
   plate: "姓名框",
-  icon: "角色（头像）",
+  icon: "头像",
   title: "称号",
   frame: "背景框",
 };
@@ -200,6 +201,11 @@ export function BadgeGenerator() {
   const debouncedPreviewPath = useDebouncedValue(cardPath, 250);
   const cardUrl = `${SITE_URL}${cardPath}`;
 
+  // The server-rendered preview can finish loading before hydration attaches onLoad.
+  const settlePreview = useCallback((img: HTMLImageElement | null) => {
+    if (img?.complete) setLoadedSrc(img.getAttribute("src"));
+  }, []);
+
   function reset() {
     setName(DEFAULT_NAME);
     setRatingInput(DEFAULT_RATING);
@@ -233,7 +239,7 @@ export function BadgeGenerator() {
           舞萌DX 名片 Badge 生成器
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          选择姓名框、角色与称号，实时预览并复制外链 · {regionLabel(region)}
+          选择姓名框、头像、称号与背景框，实时预览并复制外链 · {regionLabel(region)}
         </p>
       </div>
 
@@ -252,7 +258,7 @@ export function BadgeGenerator() {
                   placeholder="输入昵称"
                   className={inputClass}
                 />
-                <span className="text-[11px]">{name.length}/20</span>
+                <span className="text-[11px]">{Array.from(name).length}/20</span>
               </label>
 
               <label className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -306,7 +312,7 @@ export function BadgeGenerator() {
                   })}
                 </div>
                 <span className="text-[11px]">
-                  国际服样式包含更多 Rating 框颜色与阶级/段位素材
+                  国际服样式的 Rating 框配色更细，部分 CLASS / 段位素材也不同
                 </span>
               </div>
             </div>
@@ -324,7 +330,7 @@ export function BadgeGenerator() {
               />
               <PickerRow
                 kind="icon"
-                label="角色（头像）"
+                label="头像"
                 region={region}
                 value={icon}
                 onOpen={setPickerKind}
@@ -361,9 +367,9 @@ export function BadgeGenerator() {
                   }
                 >
                   <option value="">不显示</option>
-                  {Array.from({ length: 26 }, (_, n) => (
+                  {CLASS_LABELS.map((label, n) => (
                     <option key={n} value={n}>
-                      CLASS {n}
+                      {label}
                     </option>
                   ))}
                 </select>
@@ -381,9 +387,9 @@ export function BadgeGenerator() {
                   }
                 >
                   <option value="">不显示</option>
-                  {Array.from({ length: 24 }, (_, n) => (
+                  {DAN_LABELS.map((label, n) => (
                     <option key={n} value={n}>
-                      段位 {n}
+                      {n === 0 && style === 1 ? "初心者" : label}
                     </option>
                   ))}
                 </select>
@@ -403,6 +409,7 @@ export function BadgeGenerator() {
           <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-[0_8px_30px_rgba(0,0,0,0.08)]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
+              ref={settlePreview}
               src={debouncedPreviewPath}
               width={1080}
               height={464}
@@ -419,7 +426,7 @@ export function BadgeGenerator() {
           <div className="flex flex-wrap gap-2">
             <CopyButton
               label="复制 Markdown"
-              value={`![${name.trim() || "Player"} 的舞萌DX名片](${cardUrl})`}
+              value={`![${(name.trim() || "Player").replace(/[[\]\\]/g, "\\$&")} 的舞萌DX名片](${cardUrl})`}
             />
             <CopyButton label="复制链接" value={cardUrl} />
             <a
@@ -447,7 +454,7 @@ export function BadgeGenerator() {
           </div>
 
           <p className="text-xs text-muted-foreground">
-            数据分区跟随右上角服务器切换；未选择时使用默认收藏品。
+            收藏品数据跟随右上角的服务器切换，未选择的项目使用默认收藏品。
           </p>
         </div>
       </div>

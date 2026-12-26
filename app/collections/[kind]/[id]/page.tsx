@@ -97,7 +97,7 @@ export default async function CollectionDetailPage({
           { name: item.name || item.detail?.name || `#${item.id}`, path: `/collections/${kind}/${item.id}` },
         ])}
       />
-      <CollectionDetailView item={item} region={region} />
+      <CollectionDetailView item={item} region={region} headingLevel={1} />
     </div>
   );
 }

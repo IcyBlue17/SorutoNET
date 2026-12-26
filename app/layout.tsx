@@ -119,10 +119,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <JsonLd data={websiteJsonLd()} />
       </head>
       <body className="flex min-h-full flex-col">
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-neutral-900 focus:px-3 focus:py-2 focus:text-sm focus:text-white">跳到主要内容</a>
         <Suspense fallback={<div className="h-14 border-b border-border" />}>
           <SiteHeader />
         </Suspense>
-        <main className="flex-1">{children}</main>
+        <main id="main" className="flex-1">{children}</main>
         <footer className="border-t border-border/60 font-mono text-[11px] text-muted-foreground">
           <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
             <span className="inline-flex items-center gap-1.5">

@@ -85,7 +85,7 @@ export default async function MapDetailPage({
           { name: map.name || map.infoName || `地图 #${id}`, path: `/items/maps/${id}` },
         ])}
       />
-      <MapDetailView map={map} musicTitles={musicTitles} region={region} />
+      <MapDetailView map={map} musicTitles={musicTitles} region={region} headingLevel={1} />
     </div>
   );
 }

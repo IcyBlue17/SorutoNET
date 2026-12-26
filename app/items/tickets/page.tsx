@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { buildPageMetadata } from "@/lib/seo";
 import { Suspense } from "react";
 
-import { ItemsBrowser, ItemsBrowserSkeleton } from "@/components/items/items-browser";
+import { ItemsBrowserSkeleton } from "@/components/items/items-browser";
+import { ItemsPageContent } from "@/components/items/items-page";
+import type { SearchParamsRecord } from "@/lib/params";
 
 export const metadata: Metadata = buildPageMetadata({
   title: "舞萌DX 功能票查询",
@@ -11,10 +13,14 @@ export const metadata: Metadata = buildPageMetadata({
   path: "/items/tickets",
 });
 
-export default function TicketsPage() {
+export default function TicketsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParamsRecord>;
+}) {
   return (
     <Suspense fallback={<ItemsBrowserSkeleton />}>
-      <ItemsBrowser initialTab="tickets" />
+      <ItemsPageContent searchParams={searchParams} initialTab="tickets" />
     </Suspense>
   );
 }

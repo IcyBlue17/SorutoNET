@@ -1,48 +1,37 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
 
-import { KaleidxPanel } from "@/components/items/kaleidx-panel";
-import { MapsPanel } from "@/components/items/maps-panel";
+import { KaleidxPanel, type KaleidxResponse } from "@/components/items/kaleidx-panel";
+import { MapsPanel, type MapsResponse } from "@/components/items/maps-panel";
 import { RefPanel } from "@/components/items/ref-panel";
-import { TicketsPanel } from "@/components/items/tickets-panel";
-import { ItemsNav, isItemTab, type ItemTab } from "@/components/items-nav";
+import { TicketsPanel, type TicketsResponse } from "@/components/items/tickets-panel";
+import { ItemsNav } from "@/components/items-nav";
+import type { RefTableResult } from "@/components/items/ref-table-view";
 import { prefetchCatalog } from "@/lib/client/catalog-cache";
 import { useRegion, useRegionIntent } from "@/lib/client/region-store";
 import { withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
+import type { RegionId } from "@/lib/catalog/types";
+import { itemsApiPath, type ItemTab } from "@/lib/item-tabs";
+import type { CatalogInitial } from "@/lib/query";
 
-export function itemsApiPath(tab: ItemTab, region: string): string {
-  switch (tab) {
-    case "maps":
-      return `/api/v1/items/maps?region=${region}&lite=1`;
-    case "tickets":
-      return `/api/v1/items/tickets?region=${region}`;
-    case "kaleidx":
-      return `/api/v1/items/kaleidx?region=${region}`;
-    default:
-      return `/api/v1/items/ref/${tab}?region=${region}`;
-  }
-}
+type PanelInitialData = MapsResponse & TicketsResponse & KaleidxResponse & RefTableResult;
 
 interface ItemsBrowserProps {
   initialTab?: ItemTab;
+  initialRegion?: RegionId;
+  initialData?: CatalogInitial<unknown>;
 }
 
-export function ItemsBrowser({ initialTab = "maps" }: ItemsBrowserProps) {
-  const searchParams = useSearchParams();
-  const region = useRegion();
-
-  const initial = (() => {
-    const table = searchParams.get("table");
-    const tab = searchParams.get("tab");
-    if (tab && isItemTab(tab)) return tab;
-    if (table && isItemTab(table)) return table;
-    return initialTab;
-  })();
-
-  const [tab, setTab] = useState<ItemTab>(initial);
+export function ItemsBrowser({
+  initialTab = "maps",
+  initialRegion,
+  initialData,
+}: ItemsBrowserProps) {
+  const region = useRegion(initialRegion);
+  const [tab, setTab] = useState<ItemTab>(initialTab);
+  const initial = initialData as CatalogInitial<PanelInitialData> | undefined;
 
   useRegionIntent((next) => prefetchCatalog(withRegionParam(itemsApiPath(tab, region), next)));
 
@@ -66,13 +55,13 @@ export function ItemsBrowser({ initialTab = "maps" }: ItemsBrowserProps) {
       />
 
       {tab === "maps" ? (
-        <MapsPanel region={region} />
+        <MapsPanel region={region} initial={initial} />
       ) : tab === "tickets" ? (
-        <TicketsPanel region={region} />
+        <TicketsPanel region={region} initial={initial} />
       ) : tab === "kaleidx" ? (
-        <KaleidxPanel region={region} />
+        <KaleidxPanel region={region} initial={initial} />
       ) : (
-        <RefPanel region={region} table={tab} />
+        <RefPanel region={region} table={tab} initial={initial} />
       )}
     </div>
   );

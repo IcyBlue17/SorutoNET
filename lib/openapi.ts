@@ -1,3 +1,5 @@
+import { CLASS_LABELS, DAN_LABELS } from "@/lib/catalog/kinds";
+
 const okResponse = (description: string) => ({
   description,
   content: {
@@ -51,7 +53,7 @@ const collectionQueryParams = [
   {
     name: "q",
     in: "query",
-    description: "关键词搜索（按 ID / 名称 / 说明等匹配）",
+    description: "关键词搜索（按 ID / 名称 / 说明等匹配，不区分大小写、全半角与平假名/片假名）",
     schema: { type: "string" },
     example: "",
   },
@@ -229,14 +231,14 @@ export const OPENAPI_SPEC = {
           {
             name: "class",
             in: "query",
-            description: "CLASS 等级 0–25，可选；不传则不显示",
+            description: `CLASS 等级 0–25，可选；不传则不显示；0–25 依次对应：${CLASS_LABELS.join("、")}`,
             schema: { type: "integer", minimum: 0, maximum: 25 },
             example: 25,
           },
           {
             name: "dan",
             in: "query",
-            description: "段位认定 0–23，可选；不传则不显示；别名 course",
+            description: `段位认定 0–23，可选；不传则不显示；别名 course；0–23 依次对应：${DAN_LABELS.join("、")}（0 在国际服样式下为初心者）`,
             schema: { type: "integer", minimum: 0, maximum: 23 },
             example: 10,
           },
@@ -422,7 +424,7 @@ export const OPENAPI_SPEC = {
           {
             name: "q",
             in: "query",
-            description: "关键词（乐曲名 / 别名等）",
+            description: "关键词（乐曲名 / 别名等，不区分大小写、全半角与平假名/片假名）",
             schema: { type: "string" },
             example: "PANDORA",
           },

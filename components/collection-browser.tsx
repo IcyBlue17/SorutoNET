@@ -36,7 +36,7 @@ const CATEGORY_TABS = [
   { kind: "icon", label: "头像" },
   { kind: "partner", label: "搭档" },
   { kind: "chara", label: "旅行伙伴" },
-  { kind: "frame", label: "背景" },
+  { kind: "frame", label: "背景框" },
   { kind: "title", label: "称号" },
 ] as const;
 
@@ -124,7 +124,7 @@ export function CollectionBrowser({
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div className="text-center">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">舞萌DX — 收藏品查询</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">舞萌DX 收藏品查询</h1>
         <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
           {regionLabel(region)}
           {result
@@ -176,6 +176,7 @@ export function CollectionBrowser({
             name="q"
             defaultValue={q}
             placeholder="搜索名称或 ID"
+            enterKeyHint="search"
             aria-label="搜索收藏品"
             className="h-12 w-full rounded-2xl border border-neutral-900/80 bg-white pr-4 pl-11 text-sm text-neutral-900 outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-neutral-900/10"
           />
@@ -418,7 +419,7 @@ export function CollectionBrowserSkeleton() {
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6">
       <div className="text-center">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">舞萌DX — 收藏品查询</h1>
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">舞萌DX 收藏品查询</h1>
         <div className="mx-auto mt-2 h-4 w-32 animate-pulse rounded bg-neutral-100" />
       </div>
       <div className="flex justify-center gap-2">

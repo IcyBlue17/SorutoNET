@@ -21,10 +21,10 @@ import {
 } from "@/lib/music-query";
 import { useRegion, useRegionIntent } from "@/lib/client/region-store";
 import { useReveal } from "@/lib/client/use-reveal";
-import { buildApiPath, withRegionParam } from "@/lib/client/url";
+import { withRegionParam } from "@/lib/client/url";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { MusicFacets, MusicListResult } from "@/lib/catalog/music";
-import type { CatalogInitial } from "@/lib/query";
+import { buildApiPath, type CatalogInitial } from "@/lib/query";
 import type { RegionId, SongDetail } from "@/lib/catalog/types";
 import { cn } from "@/lib/utils";
 
@@ -118,7 +118,7 @@ export function MusicBrowser({
       ) : (
         <div className="space-y-4">
           <div className="mx-auto h-12 w-full max-w-xl animate-pulse rounded-2xl bg-neutral-100" />
-          <div className="h-44 animate-pulse rounded-2xl border border-border bg-neutral-50" />
+          <div className="h-[398px] animate-pulse rounded-2xl border border-border bg-neutral-50 sm:h-[288px] lg:h-[222px] xl:h-[198px]" />
         </div>
       )}
 
@@ -127,7 +127,7 @@ export function MusicBrowser({
       ) : !result ? (
         loading ? (
           <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, index) => (
+            {Array.from({ length: 6 }).map((_, index) => (
               <div
                 key={index}
                 className="flex gap-4 rounded-2xl border border-neutral-200/80 bg-white p-3"
@@ -257,9 +257,9 @@ export function MusicBrowserSkeleton() {
         <div className="mx-auto mt-2 h-4 w-28 animate-pulse rounded bg-neutral-100" />
       </div>
       <div className="mx-auto h-12 w-full max-w-xl animate-pulse rounded-2xl bg-neutral-100" />
-      <div className="h-44 animate-pulse rounded-2xl border border-border bg-neutral-50" />
+      <div className="h-[398px] animate-pulse rounded-2xl border border-border bg-neutral-50 sm:h-[288px] lg:h-[222px] xl:h-[198px]" />
       <div className="space-y-3">
-        {Array.from({ length: 3 }).map((_, index) => (
+        {Array.from({ length: 6 }).map((_, index) => (
           <div
             key={index}
             className="flex gap-4 rounded-2xl border border-neutral-200/80 bg-white p-3"

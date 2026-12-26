@@ -10,12 +10,20 @@ import { prefetchCatalog, useCatalog } from "@/lib/client/catalog-cache";
 import { useReveal } from "@/lib/client/use-reveal";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { KaleidxGate, MusicRef, RegionId } from "@/lib/catalog/types";
+import { itemsApiPath } from "@/lib/item-tabs";
+import type { CatalogInitial } from "@/lib/query";
 
-interface KaleidxResponse {
+export interface KaleidxResponse {
   region: RegionId;
   count: number;
   gates: KaleidxGate[];
 }
+
+const GATE_TYPE_LABELS: Record<string, string> = {
+  CenterTower: "中央塔",
+  Boss: "Boss",
+  LastBoss: "最终 Boss",
+};
 
 function MusicChips({
   musics,
@@ -44,13 +52,20 @@ function MusicChips({
   );
 }
 
-export function KaleidxPanel({ region }: { region: RegionId }) {
+export function KaleidxPanel({
+  region,
+  initial,
+}: {
+  region: RegionId;
+  initial?: CatalogInitial<KaleidxResponse>;
+}) {
   const { data, error, retry } = useCatalog<KaleidxResponse>(
-    `/api/v1/items/kaleidx?region=${region}`,
+    itemsApiPath("kaleidx", region),
+    initial,
   );
   const [songId, setSongId] = useState<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  useReveal(listRef, data ? `${region}:${data.gates.length}` : "empty");
+  useReveal(listRef, data ? `${region}:${data.gates.length}` : "empty", Boolean(initial));
 
   if (error) {
     return <LoadError message={error} onRetry={retry} />;
@@ -90,7 +105,9 @@ export function KaleidxPanel({ region }: { region: RegionId }) {
                   {gate.name ?? `门 ${gate.id}`}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {gate.type ? <TagBadge>{gate.type}</TagBadge> : null}
+                  {gate.type && GATE_TYPE_LABELS[gate.type] ? (
+                    <TagBadge>{GATE_TYPE_LABELS[gate.type]}</TagBadge>
+                  ) : null}
                   {gate.releaseTag ? <TagBadge>{gate.releaseTag}</TagBadge> : null}
                   {gate.netOpen ? <TagBadge>{gate.netOpen}</TagBadge> : null}
                   {gate.alwaysOpen ? <TagBadge>常时开放</TagBadge> : null}

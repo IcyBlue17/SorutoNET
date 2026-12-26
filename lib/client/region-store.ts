@@ -3,7 +3,7 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { parseRegion } from "@/lib/catalog/regions";
+import { DEFAULT_REGION, isRegionId } from "@/lib/catalog/regions";
 import type { RegionId } from "@/lib/catalog/types";
 import { loadStoredRegion, storeRegionPreference } from "@/lib/region-preference";
 
@@ -11,20 +11,13 @@ const REGION_EVENT = "soruto:region";
 const REGION_INTENT_EVENT = "soruto:region-intent";
 let memoryRegion: RegionId | null = null;
 
-export function readRegionFromLocation(): RegionId {
-  if (typeof window === "undefined") return "sdgb";
-  const fromUrl = new URL(window.location.href).searchParams.get("region");
-  if (fromUrl) return parseRegion(fromUrl);
-  return memoryRegion ?? loadStoredRegion() ?? parseRegion(undefined);
+function readPreferredRegion(): RegionId {
+  return memoryRegion ?? loadStoredRegion() ?? DEFAULT_REGION;
 }
 
 function subscribeRegion(callback: () => void): () => void {
   window.addEventListener(REGION_EVENT, callback);
-  window.addEventListener("popstate", callback);
-  return () => {
-    window.removeEventListener(REGION_EVENT, callback);
-    window.removeEventListener("popstate", callback);
-  };
+  return () => window.removeEventListener(REGION_EVENT, callback);
 }
 
 export function setRegionClient(next: RegionId): void {
@@ -32,21 +25,22 @@ export function setRegionClient(next: RegionId): void {
   const url = new URL(window.location.href);
   if (url.searchParams.has("region")) {
     url.searchParams.delete("region");
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
+    // Passing null (not history.state) lets the router pick up the change in useSearchParams.
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   }
   storeRegionPreference(next);
   window.dispatchEvent(new Event(REGION_EVENT));
 }
 
+/** Explicit ?region= wins over the saved preference, same as resolveServerRegion. */
 export function useRegion(initialRegion?: RegionId): RegionId {
-  const searchParams = useSearchParams();
-  const paramRegion = searchParams.get("region");
-  const fallback = initialRegion ?? parseRegion(paramRegion);
-  return useSyncExternalStore(subscribeRegion, readRegionFromLocation, () => fallback);
+  const paramRegion = useSearchParams().get("region");
+  const preferred = useSyncExternalStore(
+    subscribeRegion,
+    readPreferredRegion,
+    () => initialRegion ?? DEFAULT_REGION,
+  );
+  return isRegionId(paramRegion) ? paramRegion : preferred;
 }
 
 export function signalRegionIntent(next: RegionId): void {

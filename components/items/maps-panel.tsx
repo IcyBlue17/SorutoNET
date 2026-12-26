@@ -12,17 +12,23 @@ import { useReveal } from "@/lib/client/use-reveal";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { MapSummary } from "@/lib/catalog/items";
 import type { RegionId } from "@/lib/catalog/types";
+import { itemsApiPath } from "@/lib/item-tabs";
+import type { CatalogInitial } from "@/lib/query";
 
-interface MapsResponse {
+export interface MapsResponse {
   region: RegionId;
   count: number;
   maps: MapSummary[];
 }
 
-export function MapsPanel({ region }: { region: RegionId }) {
-  const { data, error, retry } = useCatalog<MapsResponse>(
-    `/api/v1/items/maps?region=${region}&lite=1`,
-  );
+export function MapsPanel({
+  region,
+  initial,
+}: {
+  region: RegionId;
+  initial?: CatalogInitial<MapsResponse>;
+}) {
+  const { data, error, retry } = useCatalog<MapsResponse>(itemsApiPath("maps", region), initial);
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [selected, setSelected] = useState<MapSummary | null>(null);
@@ -43,7 +49,7 @@ export function MapsPanel({ region }: { region: RegionId }) {
     );
   }, [allMaps, deferredQuery]);
 
-  useReveal(gridRef, data ? `${region}:${data.maps.length}` : "empty");
+  useReveal(gridRef, data ? `${region}:${data.maps.length}` : "empty", Boolean(initial));
 
   return (
     <div className="space-y-4">
@@ -57,7 +63,7 @@ export function MapsPanel({ region }: { region: RegionId }) {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="搜索区域名称 / ID / 开放版本 / 奖励曲..."
+            placeholder="搜索区域名称、ID、开放版本或奖励曲"
             aria-label="搜索地图"
             className="h-10 w-full rounded-xl border border-border bg-white pr-3 pl-9 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
           />
@@ -80,7 +86,7 @@ export function MapsPanel({ region }: { region: RegionId }) {
         </div>
       ) : maps.length === 0 ? (
         <p className="py-16 text-center text-sm text-muted-foreground">
-          没有找到符合条件的地图。
+          没有找到符合条件的地图，换个关键词试试。
         </p>
       ) : (
         <div ref={gridRef} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -134,7 +140,9 @@ export function MapsPanel({ region }: { region: RegionId }) {
                       {map.isCollabo ? <TagBadge>联动</TagBadge> : null}
                       {map.isInfinity ? <TagBadge>无限</TagBadge> : null}
                       {map.netOpenName?.str ? <TagBadge>{map.netOpenName.str}</TagBadge> : null}
-                      {map.maxDistance ? <span>距离 {map.maxDistance}</span> : null}
+                      {map.maxDistance ? (
+                        <span>距离 {map.maxDistance.toLocaleString("zh-CN")} km</span>
+                      ) : null}
                     </div>
                   </div>
                 </div>

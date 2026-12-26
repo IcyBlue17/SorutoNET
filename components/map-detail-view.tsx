@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Gift, Map as MapIcon, Music2 } from "lucide-react";
+import { Gift, Music2 } from "lucide-react";
 
 import { CatalogImage } from "@/components/catalog-image";
 import { TagBadge } from "@/components/badges";
@@ -12,8 +12,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { MapDetail } from "@/lib/catalog/items";
+import { lockLabel } from "@/lib/catalog/kinds";
 import { regionLabel } from "@/lib/catalog/regions";
 import type { MapTreasureRef, RegionId } from "@/lib/catalog/types";
+import { cn } from "@/lib/utils";
 
 const COLLECTION_REF_KINDS: Record<string, string> = {
   CharacterId: "chara",
@@ -24,10 +26,78 @@ const COLLECTION_REF_KINDS: Record<string, string> = {
   Partner: "partner",
 };
 
+const TREASURE_TYPE_LABELS: Record<string, string> = {
+  chara: "旅行伙伴",
+  music: "乐曲",
+  frame: "背景框",
+  plate: "姓名框",
+  title: "称号",
+  challenge: "课题曲",
+  icon: "头像",
+  present: "礼物",
+  gate: "门",
+};
+
+const refChipClass =
+  "inline-flex items-center rounded-md border border-border/60 bg-neutral-50 px-2 py-1 text-xs text-neutral-800 transition-colors hover:border-neutral-400";
+
+function MusicAction({
+  musicId,
+  label,
+  className,
+  onOpenMusic,
+}: {
+  musicId: number;
+  label: string;
+  className?: string;
+  onOpenMusic?: (musicId: number) => void;
+}) {
+  return onOpenMusic ? (
+    <button
+      type="button"
+      onClick={() => onOpenMusic(musicId)}
+      className={className ?? "text-left text-primary hover:underline"}
+    >
+      {label}
+    </button>
+  ) : (
+    <Link href={`/music/${musicId}`} className={className ?? "text-primary hover:underline"}>
+      {label}
+    </Link>
+  );
+}
+
+function CollectionAction({
+  kind,
+  id,
+  label,
+  onOpenCollection,
+}: {
+  kind: string;
+  id: number;
+  label: string;
+  onOpenCollection?: (kind: string, id: number) => void;
+}) {
+  return onOpenCollection ? (
+    <button
+      type="button"
+      onClick={() => onOpenCollection(kind, id)}
+      className={refChipClass}
+    >
+      {label}
+    </button>
+  ) : (
+    <Link href={`/collections/${kind}/${id}`} className={refChipClass}>
+      {label}
+    </Link>
+  );
+}
+
 interface MapDetailViewProps {
   map: MapDetail;
   musicTitles: Record<number, string>;
   region: RegionId;
+  headingLevel?: 1 | 2;
   onOpenMusic?: (musicId: number) => void;
   onOpenCollection?: (kind: string, id: number) => void;
 }
@@ -37,6 +107,7 @@ export function MapDetailView({
   map,
   musicTitles,
   region,
+  headingLevel = 2,
   onOpenMusic,
   onOpenCollection,
 }: MapDetailViewProps) {
@@ -45,64 +116,24 @@ export function MapDetailView({
     (a, b) => (a.distance ?? 0) - (b.distance ?? 0),
   );
   const taskMusics = map.taskMusics ?? [];
+  const Heading = headingLevel === 1 ? "h1" : "h2";
 
   const musicLabel = (musicId: number, fallback?: string) =>
     musicTitles[musicId] ?? fallback ?? `#${musicId}`;
-
-  const MusicAction = ({
-    musicId,
-    label,
-    className,
-  }: {
-    musicId: number;
-    label: string;
-    className?: string;
-  }) =>
-    onOpenMusic ? (
-      <button
-        type="button"
-        onClick={() => onOpenMusic(musicId)}
-        className={className ?? "text-left text-primary hover:underline"}
-      >
-        {label}
-      </button>
-    ) : (
-      <Link href={`/music/${musicId}`} className={className ?? "text-primary hover:underline"}>
-        {label}
-      </Link>
-    );
-
-  const refChipClass =
-    "inline-flex items-center rounded-md border border-border/60 bg-neutral-50 px-2 py-1 text-xs text-neutral-800 transition-colors hover:border-neutral-400";
-
-  const CollectionAction = ({
-    kind,
-    id,
-    label,
-  }: {
-    kind: string;
-    id: number;
-    label: string;
-  }) =>
-    onOpenCollection ? (
-      <button
-        type="button"
-        onClick={() => onOpenCollection(kind, id)}
-        className={refChipClass}
-      >
-        {label}
-      </button>
-    ) : (
-      <Link href={`/collections/${kind}/${id}`} className={refChipClass}>
-        {label}
-      </Link>
-    );
 
   const renderRef = (ref: MapTreasureRef, index: number) => {
     const field = ref.field ?? "";
     const kind = COLLECTION_REF_KINDS[field];
     if (kind) {
-      return <CollectionAction key={index} kind={kind} id={ref.id} label={ref.str || `#${ref.id}`} />;
+      return (
+        <CollectionAction
+          key={index}
+          kind={kind}
+          id={ref.id}
+          label={ref.str || `#${ref.id}`}
+          onOpenCollection={onOpenCollection}
+        />
+      );
     }
     if (field === "MusicId") {
       return (
@@ -111,6 +142,7 @@ export function MapDetailView({
           musicId={ref.id}
           label={musicLabel(ref.id, ref.str)}
           className={refChipClass}
+          onOpenMusic={onOpenMusic}
         />
       );
     }
@@ -122,6 +154,7 @@ export function MapDetailView({
           musicId={musicId}
           label={ref.str || musicLabel(musicId)}
           className={refChipClass}
+          onOpenMusic={onOpenMusic}
         />
       );
     }
@@ -151,14 +184,14 @@ export function MapDetailView({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden p-6">
-          <span
-            className="absolute top-3 left-3 size-3 rounded-full border border-white"
-            style={{ backgroundColor: accent }}
-            title={map.color?.name ?? map.color?.str}
-          />
-          {map.imageUrl ? (
+      <div className={cn("grid gap-4", map.imageUrl && "lg:grid-cols-[1fr_1fr]")}>
+        {map.imageUrl ? (
+          <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden p-6">
+            <span
+              className="absolute top-3 left-3 size-3 rounded-full border border-white"
+              style={{ backgroundColor: accent }}
+              title={map.color?.name ?? map.color?.str}
+            />
             <div className="size-40 max-w-full">
               <CatalogImage
                 src={map.imageUrl}
@@ -167,25 +200,20 @@ export function MapDetailView({
                 sizes="160px"
               />
             </div>
-          ) : (
-            <div className="flex flex-col items-center gap-2 text-neutral-400">
-              <MapIcon className="size-10" aria-hidden />
-              <span className="text-xs">暂无地图图片</span>
-            </div>
-          )}
-        </div>
+          </div>
+        ) : null}
 
         <div className="space-y-3">
-          <div>
+          <div className="sm:pr-16">
             <div className="flex flex-wrap items-center gap-1.5">
               <TagBadge>{regionLabel(region)}</TagBadge>
               {map.isCollabo ? <TagBadge>联动区域</TagBadge> : null}
               {map.isInfinity ? <TagBadge>无限</TagBadge> : null}
               {map.openEvent?.alwaysOpen ? <TagBadge>常时开放</TagBadge> : null}
             </div>
-            <h2 className="mt-2 text-xl font-semibold tracking-tight">
+            <Heading className="mt-2 text-xl font-semibold tracking-tight">
               {map.name || map.infoName || `地图 #${map.id}`}
-            </h2>
+            </Heading>
             {map.infoName && map.name !== map.infoName ? (
               <p className="text-sm text-muted-foreground">{map.infoName}</p>
             ) : null}
@@ -207,11 +235,15 @@ export function MapDetailView({
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">最大距离</dt>
-              <dd className="font-mono">{map.maxDistance ?? "—"}</dd>
+              <dt className="text-xs text-muted-foreground">总距离</dt>
+              <dd className="font-mono">
+                {map.maxDistance !== undefined
+                  ? `${map.maxDistance.toLocaleString("zh-CN")} km`
+                  : "—"}
+              </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">bonus 倍率</dt>
+              <dt className="text-xs text-muted-foreground">奖励曲倍率</dt>
               <dd className="font-mono">
                 {map.bonusMusicMagnification !== undefined
                   ? `${map.bonusMusicMagnification / 10}%`
@@ -226,7 +258,7 @@ export function MapDetailView({
             ) : null}
             {map.netOpenName?.str ? (
               <div>
-                <dt className="text-xs text-muted-foreground">开放网络</dt>
+                <dt className="text-xs text-muted-foreground">开放版本</dt>
                 <dd className="font-mono text-xs">{map.netOpenName.str}</dd>
               </div>
             ) : null}
@@ -244,7 +276,7 @@ export function MapDetailView({
         <div>
           <h3 className="flex items-center gap-2 text-sm font-semibold">
             <Music2 className="size-4" />
-            Bonus 曲：{map.bonusMusic.str ?? `#${map.bonusMusic.id}`}
+            奖励曲：{map.bonusMusic.str ?? `#${map.bonusMusic.id}`}
           </h3>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {(map.bonusMusic.musicIds ?? []).map((musicId) => (
@@ -253,6 +285,7 @@ export function MapDetailView({
                 musicId={musicId}
                 label={musicLabel(musicId)}
                 className="rounded-md border border-border/60 bg-neutral-50 px-2 py-1 text-xs transition-colors hover:border-neutral-400"
+                onOpenMusic={onOpenMusic}
               />
             ))}
           </div>
@@ -285,13 +318,14 @@ export function MapDetailView({
                         <MusicAction
                           musicId={task.musicId}
                           label={musicLabel(task.musicId, task.name)}
+                          onOpenMusic={onOpenMusic}
                         />
                       ) : (
                         task.name ?? "—"
                       )}
                     </TableCell>
                     <TableCell>{task.challengeName || task.name || "—"}</TableCell>
-                    <TableCell>{task.lockName ?? "—"}</TableCell>
+                    <TableCell>{lockLabel(task.lockName)}</TableCell>
                     <TableCell>{task.skippable ? "是" : "否"}</TableCell>
                   </TableRow>
                 ))}
@@ -314,23 +348,27 @@ export function MapDetailView({
                 <TableHead>类型</TableHead>
                 <TableHead>名称</TableHead>
                 <TableHead>ID</TableHead>
-                <TableHead>标记</TableHead>
-                <TableHead>引用</TableHead>
+                <TableHead>备注</TableHead>
+                <TableHead>关联内容</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {treasures.map((treasure, index) => {
                 const refs = treasure.refs ?? [];
                 const musicRef = refs.find((ref) => ref.field === "MusicId" && ref.id);
+                const treasureType = treasure.treasureType || treasure.type;
                 return (
                   <TableRow key={`${treasure.treasureId ?? index}-${index}`}>
                     <TableCell className="tabular-nums">{treasure.distance ?? "—"}</TableCell>
-                    <TableCell>{treasure.treasureType || treasure.type || "—"}</TableCell>
+                    <TableCell>
+                      {treasureType ? (TREASURE_TYPE_LABELS[treasureType] ?? treasureType) : "—"}
+                    </TableCell>
                     <TableCell>
                       {musicRef ? (
                         <MusicAction
                           musicId={musicRef.id}
                           label={musicLabel(musicRef.id, treasure.itemName || treasure.name)}
+                          onOpenMusic={onOpenMusic}
                         />
                       ) : (
                         treasure.itemName || treasure.name || "—"
@@ -338,7 +376,7 @@ export function MapDetailView({
                     </TableCell>
                     <TableCell className="font-mono text-xs">{treasure.itemId ?? "—"}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
-                      {treasure.flag ?? "—"}
+                      {treasure.flag === "End" ? "终点" : "—"}
                     </TableCell>
                     <TableCell className="max-w-80">
                       {refs.length > 0 ? (
